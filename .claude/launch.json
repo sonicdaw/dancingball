@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "dancingball", "runtimeExecutable": "node", "runtimeArgs": ["tools/serve.js", "8001"], "port": 8001 }
+  ]
+}
