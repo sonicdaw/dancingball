@@ -2,306 +2,1710 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DANCING BALL (PC-8001)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>DANCING BALL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
 <style>
-  html, body { margin: 0; height: 100%; background: #111; color: #ccc;
-    font-family: system-ui, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif; }
-  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
-  .crt { background: #000; padding: 18px 22px; border-radius: 14px; box-shadow: 0 0 0 10px #2a2a2a, 0 10px 40px #000; }
-  canvas { display: block; width: min(92vw, 128vh, 960px); aspect-ratio: 640 / 400;
-    image-rendering: pixelated; }
-  .help { font-size: 14px; line-height: 1.7; text-align: center; max-width: 900px; }
-  kbd { background: #333; border: 1px solid #555; border-bottom-width: 2px; border-radius: 4px;
-    padding: 0 6px; font-family: ui-monospace, Consolas, monospace; color: #eee; }
-  .credit { color: #888; font-size: 12px; }
+  :root { --accent: #ff5a3c; --accent2: #2f7bff; --ink: #3a2a1a; --dim: #7a6250;
+    --panel: rgba(255, 250, 238, .9); --line: rgba(255, 90, 60, .5);
+    --font: "M PLUS Rounded 1c", system-ui, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    --logo: "Fredoka", "M PLUS Rounded 1c", sans-serif; --label: "Fredoka", "M PLUS Rounded 1c", sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd8ff; color: var(--ink);
+    font-family: var(--font); -webkit-user-select: none; user-select: none; }
+  canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+  body.playing #hud { display: block; }
+  .hudbox { position: absolute; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 14px; backdrop-filter: blur(4px); }
+  #stat { left: 16px; top: 16px; min-width: 150px; }
+  #stat .step { font-family: var(--label); font-weight: 700; font-size: 24px; color: var(--accent); letter-spacing: 1px; }
+  #stat .bricks { margin-top: 6px; font-size: 14px; color: var(--dim); }
+  #stat .bricks b { color: var(--ink); font-size: 18px; }
+  #meter { left: 16px; top: 110px; padding: 8px; display: flex; flex-direction: column-reverse; gap: 3px; }
+  #meter .fl { width: 40px; height: 13px; border-radius: 3px; font-size: 11px; font-weight: 600; line-height: 13px;
+    text-align: center; background: rgba(128,128,160,.25); color: var(--dim); font-family: var(--label); }
+  #meter .fl.done { background: var(--accent2); color: #000; opacity: .85; }
+  #meter .fl.now { background: var(--accent); color: #000; box-shadow: 0 0 10px var(--accent); }
+  #meter .top { width: 40px; text-align: center; font-size: 14px; }
+  #logo { right: 16px; top: 16px; font-family: var(--logo); font-weight: 700; font-size: 22px; letter-spacing: 1px; }
+  #credit { left: 50%; bottom: 10px; transform: translateX(-50%); font-size: 11px; color: var(--dim);
+    padding: 4px 12px; white-space: nowrap; border-radius: 99px; }
+  #keys { right: 16px; bottom: 44px; padding: 10px 14px; }
+  #keys .keyset { justify-content: flex-end; }
+  /* keycaps: chunky toy keys. Play keys (arrows, SPACE) are big; the rest smaller */
+  kbd { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+    min-width: 30px; height: 30px; padding: 0 8px; border-radius: 8px; font-family: var(--label); font-weight: 700;
+    font-size: 14px; color: var(--ink); background: #fff; border: 2px solid #cdbb9f; border-bottom-width: 5px; }
+  kbd.arrow { min-width: 40px; height: 40px; font-size: 20px; }
+  kbd.space { min-width: 120px; height: 40px; font-size: 16px; letter-spacing: 2px; }
+  .keyset { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 20px; }
+  .keyset + .keyset { margin-top: 8px; }
+  .k { display: inline-flex; align-items: center; gap: 8px; }
+  .k .caps { display: inline-flex; gap: 4px; }
+  .k .lb { font-weight: 800; font-size: 16px; color: var(--ink); }
+  .k.sub { gap: 6px; } .k.sub .lb { font-size: 13px; font-weight: 700; color: var(--dim); }
+
+  #tutBox { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); width: min(860px, calc(100vw - 32px));
+    box-sizing: border-box; display: none; pointer-events: none; text-align: center; padding: 12px 18px 10px; }
+  body.tutorial.playing #tutBox { display: block; }
+  #tutBox .h { font-family: var(--label); font-weight: 600; font-size: 15px; color: var(--accent2); letter-spacing: 2px; }
+  #tutBox .dots { margin: 4px 0 6px; font-size: 12px; letter-spacing: 4px; color: var(--dim); }
+  #tutBox .dots b { color: var(--accent); }
+  #tutBox .msg { display: flex; align-items: center; justify-content: center; gap: 18px; transition: transform .2s, opacity .2s; }
+  #tutBox .one { font-size: clamp(22px, 3.2vw, 38px); font-weight: 800; line-height: 1.35; }
+  #story { position: fixed; left: 50%; bottom: 9%; transform: translateX(-50%); width: min(900px, calc(100vw - 32px));
+    text-align: center; display: none; pointer-events: none; }
+  body.intro #story, body.endstory #story { display: block; }
+  body.endstory #story .skip { display: none; }
+  #story .txt { font-size: clamp(18px, 2.8vw, 32px); font-weight: 800; line-height: 1.5; color: #fff;
+    text-shadow: 0 2px 0 #000, 0 0 14px rgba(0,0,0,.7); opacity: 0; transition: opacity .6s; }
+  #story .txt.on { opacity: 1; }
+  #story .skip { margin-top: 12px; font-family: var(--label); font-weight: 600; font-size: 14px; color: #fff; opacity: .8; text-shadow: 0 1px 0 #000; }
+  #langBtn { position: fixed; left: 16px; bottom: 10px; z-index: 20; font-family: var(--label); font-weight: 700;
+    font-size: 14px; letter-spacing: 1px; padding: 6px 12px; border-radius: 99px; cursor: pointer;
+    color: var(--ink); background: var(--panel); border: 1px solid var(--line); }
+  #langBtn:hover { background: var(--accent2); color: #fff; }
+  #tutBox .jp { font-size: clamp(18px, 2.6vw, 30px); font-weight: 800; line-height: 1.35; flex: 1; text-align: right; }
+  #tutBox .en { font-size: clamp(15px, 2.1vw, 24px); font-weight: 800; line-height: 1.3; flex: 1; text-align: left; color: var(--accent); }
+  #tutBox .bar { width: 3px; align-self: stretch; background: var(--line); border-radius: 2px; }
+  #tutBox .ok { font-family: var(--label); font-weight: 700; font-size: clamp(32px, 5vw, 56px); color: var(--accent2); }
+  #tutBox .foot { margin-top: 6px; font-size: 11px; color: var(--dim); }
+  #tutBox.flash .msg { transform: scale(1.06); }
+  body.tutorial #stat { top: auto; bottom: 44px; } body.tutorial #logo { display: none; }
+  body.tutorial #meter { display: none; }
+  #banner { position: fixed; left: 0; right: 0; top: 36%; text-align: center; pointer-events: none;
+    font-family: var(--logo); font-weight: 700; font-size: clamp(32px, 7vw, 68px); color: var(--accent2);
+    text-shadow: 0 0 18px var(--accent2), 0 3px 0 #000; opacity: 0; transition: opacity .2s; }
+  #banner.show { opacity: 1; animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
+  #banner small { display: block; font-size: .36em; margin-top: 14px; color: var(--ink); font-weight: 800;
+    text-shadow: 0 2px 0 #000; font-family: var(--font); }
+  @keyframes pop { from { transform: scale(.4); } to { transform: scale(1); } }
+
+  /* ---------- overlays (title / ending) ---------- */
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    padding: 16px; box-sizing: border-box; overflow-y: auto; }
+  .overlay.show { display: flex; }
+  #ending { align-items: flex-end; }
+  #ending .card { margin: auto auto 8px; padding: 14px 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
+    padding: 22px 26px; max-width: 760px; width: 100%; box-sizing: border-box; margin: auto;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5); backdrop-filter: blur(6px); text-align: center; }
+  .logo { font-family: var(--logo); font-weight: 700; font-size: clamp(34px, 8vw, 62px); margin: 0 0 2px; letter-spacing: 2px; line-height: 1.1;
+    text-shadow: 0 4px 0 rgba(58,42,26,.18); }
+  .logo span { display: inline-block; transition: color .1s; }
+  .sub { font-family: var(--label); font-weight: 600; font-size: 15px; color: var(--accent); letter-spacing: 3px; }
+  .orig { margin: 14px auto 16px; font-size: 13px; line-height: 1.7; color: var(--dim);
+    border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); padding: 8px 0; }
+  .orig b { color: var(--ink); }
+  .orig .years { font-family: var(--label); font-weight: 600; font-size: 15px; letter-spacing: 2px; }
+  /* "by" + the ENTAFLIP logo under the title (img/entaflip_logo.png: cropped, transparent, 2x size) */
+  .by { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0 0;
+    font-family: var(--label); font-weight: 600; font-size: 16px; color: var(--dim); }
+  .by img { display: block; height: 40px; width: auto; }
+  .mag { display: inline-block; margin-top: 2px; padding: 1px 10px; border-radius: 4px;
+    background: var(--accent2); color: #fff; font-weight: 800; }
+  button { font-family: inherit; cursor: pointer; }
+  .go { font-family: var(--label); font-weight: 700; font-size: 22px; padding: 14px 26px; border-radius: 12px; border: 0;
+    background: var(--accent); color: #000; box-shadow: 0 0 22px var(--accent); }
+  .go:hover { filter: brightness(1.15); }
+  h3 { font-size: 12px; letter-spacing: 2px; color: var(--dim); margin: 18px 0 8px; font-weight: 500; }
+  .stages { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+  .stages button { min-width: 42px; height: 32px; border-radius: 8px; border: 1px solid var(--line);
+    background: transparent; color: var(--ink); font-family: var(--label); font-weight: 600; font-size: 15px; position: relative; }
+  .stages button.tutb { padding: 0 10px; }
+  .stages button.done::after { content: "✓"; position: absolute; top: -6px; right: -4px; font-size: 10px;
+    color: var(--accent2); font-family: var(--font); }
+  .stages button.sel { background: var(--accent); color: #000; }
+  .stages button:disabled { opacity: .3; cursor: default; }
+    color: var(--ink); padding: 10px 12px; text-align: left; }
+  .help { margin-top: 16px; }
+  .links { margin-top: 12px; font-size: 12px; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  /* secondary buttons: toy-block pills, smaller than START */
+  .links a, .links button { display: inline-block; font-family: var(--label); font-weight: 600; font-size: 14px;
+    text-decoration: none; padding: 8px 16px; border-radius: 10px; cursor: pointer; line-height: 1.2;
+    color: #fff; background: var(--accent2); border: 0; box-shadow: 0 3px 0 rgba(0,0,0,.2); }
+  .links a:hover, .links button:hover { filter: brightness(1.08); }
+  .links a:active, .links button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.2); }
+  .links #btnReset { color: var(--ink); background: #e9dfcf; }
+  .saveinfo { font-size: 12px; color: var(--dim); margin-top: 8px; }
+
+  /* ---------- touch ---------- */
+  #touch { position: fixed; left: 0; right: 0; bottom: 34px; display: none; justify-content: space-between;
+    padding: 0 16px; pointer-events: none; }
+  body.playing.touchdev #touch { display: flex; }
+  #touch div { display: flex; gap: 12px; }
+  #touch button { pointer-events: auto; width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--line);
+    background: var(--panel); color: var(--ink); font-size: 26px; touch-action: none; }
+  #touch button.on { background: var(--accent); color: #000; }
+
+  @media (max-width: 760px) {
+    #keys { display: none; }
+    #tutBox .msg { flex-direction: column; gap: 4px; } #tutBox .jp, #tutBox .en { text-align: center; } #tutBox .bar { display: none; }
+  }
+  @media (max-width: 640px) {
+    #meter { top: 96px; }
+    #stat .step { font-size: 14px; }
+    #credit { font-size: 9px; bottom: 4px; }
+    #logo { font-size: 15px; }
+  }
 </style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
 </head>
 <body>
-<div class="crt"><canvas id="scr" width="640" height="400"></canvas></div>
-<div class="help">
-  <kbd>←</kbd>/<kbd>4</kbd> 左　<kbd>→</kbd>/<kbd>6</kbd> 右　<kbd>Space</kbd> ジャンプ
-  <kbd>Enter</kbd> パスワード入力　<kbd>G</kbd> ギブアップ<br>
-  <span class="credit">DANCING BALL by M.Sumiyoshi — PC-8001 N-BASIC（マイコンBASICマガジン 1987年9月号 掲載）からのブラウザ移植</span>
+<canvas id="gl"></canvas>
+
+<div id="hud">
+  <div id="stat" class="hudbox"><div class="step" id="hStep">STEP 1</div>
+    <div class="bricks">BRICKS <b id="hBricks">0</b></div></div>
+  <div id="meter" class="hudbox"></div>
+  <div id="logo" class="hudbox"></div>
+  <div id="tutBox" class="hudbox"></div>
+  <div id="keys" class="hudbox"><div class="keyset"><span class="k main"><span class="caps"><kbd class="arrow">←</kbd><kbd class="arrow">→</kbd></span><span class="lb" data-en="Move">移動</span></span><span class="k main"><kbd class="space">SPACE</kbd><span class="lb" data-en="Jump">ジャンプ</span></span></div><div class="keyset"><span class="k sub"><kbd>G</kbd><span class="lb" data-en="Give up">ギブアップ</span></span><span class="k sub"><kbd>M</kbd><span class="lb" data-en="Sound">音 ON/OFF</span></span><span class="k sub"><kbd>Esc</kbd><span class="lb" data-en="Title">タイトル</span></span></div></div>
+  <div id="credit" class="hudbox">"DANCING BALL" by ENTAFILIP マイコンBASICマガジン1987年9月号掲載 / remake 2026</div>
 </div>
-<script>
-'use strict';
-// ---------------------------------------------------------------------------
-// Timing. N-BASIC on a 4 MHz Z80 is slow; these numbers approximate the feel.
-const TICK_MS = 90;        // one pass of the main loop (lines 300-420)
-const FORLOOP_MS = 1.1;    // one iteration of an empty FOR ... NEXT
-const BEEPLOOP_MS = 3;     // one iteration of FOR ...:BEEP 1:BEEP 0:NEXT
+<div id="banner"></div>
+<button id="langBtn">ENGLISH</button>
+<div id="story"><div class="txt" id="storyTxt"></div><div class="skip" id="storySkip">SKIP ▶ Enter</div></div>
+<div id="touch"><div><button data-k="TouchLeft">◀</button><button data-k="TouchRight">▶</button></div>
+  <div><button data-k="TouchJump">⤒</button></div></div>
 
-// ---------------------------------------------------------------------------
-// 40x25 text screen (stands in for PC-8001 text VRAM at &HF300)
-const W = 40, H = 25;
-const chr = new Uint8Array(W * H).fill(32);
-const atr = new Uint8Array(W * H).fill(7);
-let cx = 0, cy = 0, fg = 7;
-const PALETTE = ['#000', '#2040ff', '#ff3030', '#ff40ff', '#30ff30', '#30ffff', '#ffff30', '#fff'];
+<div id="title" class="overlay show"><div class="card">
+  <div class="logo" id="tLogo"></div>
+  <div class="by">by <img src="img/entaflip_logo.png" alt="ENTAFLIP"></div>
+  <div class="orig"><b class="years">ORIGINAL 1987 / REMAKE 2026</b><br>
+    <span class="mag">マイコンBASICマガジン1987年9月号掲載</span></div>
+  <button class="go" id="btnGo">▶ START</button>
+  <div class="saveinfo" id="saveInfo"></div>
+  <h3>STEP SELECT</h3>
+  <div class="stages" id="stageSel"></div>
+  <div class="help"><div class="keyset"><span class="k main"><span class="caps"><kbd class="arrow">←</kbd><kbd class="arrow">→</kbd></span><span class="lb" data-en="Move">移動</span></span><span class="k main"><kbd class="space">SPACE</kbd><span class="lb" data-en="Jump">ジャンプ</span></span></div><div class="keyset"><span class="k sub"><kbd>G</kbd><span class="lb" data-en="Give up">ギブアップ</span></span><span class="k sub"><kbd>M</kbd><span class="lb" data-en="Sound">音 ON/OFF</span></span></div></div>
+  <div class="links"><a href="original.html" data-en="Play the original (PC-8001 port)">オリジナル版（PC-8001 移植）で遊ぶ</a>
+    <button id="btnReset">RESET SAVE DATA</button></div>
+</div></div>
 
-function cls() { chr.fill(32); atr.fill(7); cx = cy = 0; }
-function locate(x, y) { cx = x; cy = y; }
-function color(c) { fg = c; }
-function scroll() {
-  chr.copyWithin(0, W); atr.copyWithin(0, W);
-  chr.fill(32, W * (H - 1)); atr.fill(7, W * (H - 1));
-}
-function lf() { cx = 0; if (++cy >= H) { cy = H - 1; scroll(); } }
-function print(s, newline = true) {
-  for (let k = 0; k < s.length; k++) {
-    const c = s.charCodeAt(k);
-    if (c === 12) cls();
-    else if (c === 31) { if (cy < H - 1) cy++; }                 // cursor down
-    else if (c === 29) { if (--cx < 0) { cx = W - 1; if (cy > 0) cy--; } } // cursor left
-    else {
-      if (cx >= 0 && cx < W && cy >= 0 && cy < H) { chr[cy * W + cx] = c; atr[cy * W + cx] = fg; }
-      if (++cx >= W) lf();
-    }
-  }
-  if (newline) lf();
-}
-const num = n => (n < 0 ? '' : ' ') + n + ' ';   // how BASIC prints numbers
-const C = (...a) => String.fromCharCode(...a);
-// DEF FNP(X,Y)=PEEK(&HF302+X*2+Y*120) : read the character at a screen cell
-const fnp = (x, y) => (x < 0 || x >= W || y < 0 || y >= H) ? 32 : chr[y * W + x];
-// LINE (x1,y1)-(x2,y2),"c",col[,B]  in text mode
-function textLine(x1, y1, x2, y2, c, col, box) {
-  for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) {
-    if (box && !(y === y1 || y === y2 || x === x1 || x === x2)) continue;
-    chr[y * W + x] = c; atr[y * W + x] = col;
-  }
-}
+<div id="ending" class="overlay"><div class="card">
+  <div class="logo" id="eLogo"></div>
+  <div class="sub">ALL 12 STEPS CLEAR!</div>
+  <p style="font-size:15px;line-height:1.8" data-en="Congratulations! Every note is back in the music box.<br>The ball wound the spring, and music returned to the whole town!">おめでとう！ 取り戻した音が、すべてオルゴールに戻った。<br>ボールがばねを巻くと、街じゅうに音楽が戻ってきた！</p>
+  <div class="orig"><b class="years">ORIGINAL 1987 / REMAKE 2026</b><br>
+    <span class="mag">マイコンBASICマガジン1987年9月号掲載</span></div>
+  <button class="go" id="btnEnd">PUSH RETURN KEY</button>
+</div></div>
 
-// ---------------------------------------------------------------------------
-// Rendering, including the PC-8001 semigraphic characters the game uses
-const cv = document.getElementById('scr'), g = cv.getContext('2d');
-const CW = 16, CH = 16, U = 2;   // cell 16x16 px; one "font pixel" = 2px
-function drawCell(x, y, c, col) {
-  const px = x * CW, py = y * CH;
-  g.fillStyle = g.strokeStyle = PALETTE[col];
-  if (c >= 0x80 && c <= 0x87) {              // ▁..█ lower blocks
-    const h = (c - 0x7f) * U; g.fillRect(px, py + CH - h, CW, h);
-  } else if (c >= 0x88 && c <= 0x8e) {       // ▏..▉ left blocks
-    const w = (c - 0x87) * U; g.fillRect(px, py, w, CH);
-  } else if (c >= 0x9c && c <= 0x9f) {       // ╭╮╰╯ big quarter arcs
-    const r = CW - U;
-    const [ox, oy, a0] = { 0x9c: [CW, CH, Math.PI], 0x9d: [0, CH, 1.5 * Math.PI],
-                           0x9e: [CW, 0, 0.5 * Math.PI], 0x9f: [0, 0, 0] }[c];
-    g.lineWidth = U * 1.5; g.beginPath();
-    g.arc(px + ox, py + oy, r, a0, a0 + Math.PI / 2); g.stroke();
-  } else if (c > 32 && c < 0x7f) {
-    g.save(); g.translate(px + CW / 2, py + CH - 3); g.scale(1.55, 1);
-    g.fillText(String.fromCharCode(c), 0, 0); g.restore();
-  }
-}
-function render() {
-  g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
-  g.font = 'bold 15px Consolas, "Courier New", monospace'; g.textAlign = 'center';
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const c = chr[y * W + x]; if (c !== 32) drawCell(x, y, c, atr[y * W + x]);
-  }
-  requestAnimationFrame(render);
-}
-render();
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-// ---------------------------------------------------------------------------
-// Keyboard: INP() reads the key matrix (held keys), INKEY$ reads typed keys
-const held = new Set(); let typed = [];
-addEventListener('keydown', e => {
-  if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
-  audio();
-  held.add(e.code);
-  if (!e.repeat) typed.push(e.key === 'Enter' ? '\r' : e.key);
-});
-addEventListener('keyup', e => held.delete(e.code));
-addEventListener('blur', () => held.clear());
-const any = (...codes) => codes.some(k => held.has(k));
-function inp(port) {
-  let v = 255;
-  if (port === 0) {   // numeric keypad 0-7
-    if (any('ArrowRight', 'Numpad6', 'Digit6')) v &= ~0x40;
-    if (any('ArrowLeft', 'Numpad4', 'Digit4')) v &= ~0x10;
-  }
-  if (port === 1 && any('Enter', 'NumpadEnter')) v &= ~0x80;  // RETURN
-  if (port === 2 && any('KeyG')) v &= ~0x80;                   // G
-  if (port === 9 && any('Space')) v &= ~0x40;                  // SPACE
-  return v;
-}
-const inkey = () => typed.length ? typed.shift() : '';
-
-// ---------------------------------------------------------------------------
-// Sound: BEEP 1:BEEP 0 in a loop gates the 2.4 kHz beeper into a buzz
-let ac = null;
-function audio() { if (!ac) ac = new AudioContext(); if (ac.state === 'suspended') ac.resume(); }
-function buzz(iterations) {
-  if (!ac) return;
-  const t = ac.currentTime, dur = iterations * BEEPLOOP_MS / 1000;
-  const osc = ac.createOscillator(), lfo = ac.createOscillator();
-  const gate = ac.createGain(), depth = ac.createGain(), vol = ac.createGain();
-  osc.type = 'square'; osc.frequency.value = 2400;
-  lfo.type = 'square'; lfo.frequency.value = 1000 / BEEPLOOP_MS;
-  gate.gain.value = 0.5; depth.gain.value = 0.5; vol.gain.value = 0.06;
-  lfo.connect(depth).connect(gate.gain);
-  osc.connect(gate).connect(vol).connect(ac.destination);
-  osc.start(t); lfo.start(t); osc.stop(t + dur); lfo.stop(t + dur);
-}
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const forLoop = n => sleep(n * FORLOOP_MS);
-async function beepLoop(n) { buzz(n); await sleep(n * BEEPLOOP_MS); }
-
-// ---------------------------------------------------------------------------
-// The program. Each case is the BASIC line of the same number.
-const D$ = [null,   // stage maps (lines 1090-1200)
-  '000000208000040040000208000000', '40000000000000000c000000012100',
-  '8800000000400b03f00d006a050020', '3f84048028028028028028028043f8',
+// ===========================================================================
+// Rules and stages: the same as the 1987 N-BASIC program (see original.html).
+// Stage 0 is a new tutorial floor in the basement, below the grass.
+// STEP 4: the 1987 data has column 9 as 804 (a brick in the top corner); the
+// remake uses 404 so the frame mirrors column 2, as the shape intends.
+// ===========================================================================
+const STAGES = [null, '000000208000040040000208000000', '40000000000000000c000000012100',
+  '8800000000400b03f00d006a050020', '3f84048028028028028028024043f8',
   '900010400402a00a00402400010900', '000000000000ffeffe000000000000',
   '880c00e00f10f80fc0fe0ff0ffe77e', '7c07c27807c06027023c03c83c23c0',
   'dd8ffee7effeffe7feffeffebf6f9e', 'c08c08000000040000000000c02c02',
   '80c022000200000c02000800000e82', '700708700702400600f00fc04002f0'];
-const P$ = [null, 'RNCA', 'OCUC', 'CWPV', 'YGPV', 'JCNH', 'FQPV', 'DCDA',   // line 1210
-  'NCPF', 'RQEM', 'TKPI', 'RQUV', 'OQQP', 'JCPF'];
+// The tutorial is four small rooms in the basement (B1), one lesson each.
+const TROOMS = [
+  { title: ['横に移動して壊す', 'Move and break'], bricks: [[13, 21]], steps: [
+    ['move', '← → で横に移動', 'Move sideways with ← →'],
+    ['break', 'ブロックを横から押して壊そう！', 'Push a block from the side to break it!'] ] },
+  { title: ['押し上げて壊す', 'Push up and break'], bricks: [[11, 17]], steps: [
+    ['jump', 'Space でジャンプ', 'Press Space to jump'],
+    ['push', 'ブロックの真下でジャンプして押し上げよう', 'Jump right under the block to push it up'],
+    ['airbreak', '上がったブロックを、ジャンプして横から押して壊そう', 'Now jump and push the raised block from the side to break it'] ] },
+  // Room 3: the high block is out of reach from the floor, and from the low block
+  // where it starts. Push the low block up one step, stand on it, then jump.
+  { title: ['押し上げて足場にする', 'Make a step'], bricks: [[9, 19], [11, 9]], steps: [
+    ['push', '下のブロックを押し上げよう', 'Push the low block up'],
+    ['ride', '押し上げたブロックに飛び乗ろう', 'Hop onto the block you pushed up'],
+    ['airbreak', 'そこからジャンプして、高いブロックを横から押して壊そう', 'Jump from there and push the high block from the side to break it'],
+    ['clear', '最後に、足場にしたブロックも横から押して壊そう', 'Finally, push the block you stood on from the side to break it'] ] },
+  { title: ['ギリギリの高さ', 'Just within reach'], bricks: [[11, 13], [5, 13]], steps: [
+    ['airbreak', 'ジャンプのてっぺんで横を押すと、ギリギリ届く', 'Press sideways at the very top of your jump to just reach it'],
+    ['clear', '反対側のブロックも横から押して壊そう', 'Push the one on the other side to break it too'] ] },
+];
+const NF = 12;                                    // floors 0 (tutorial) .. 12, roof above
 const SQ = [8, 4, 2, 1];
-const DN = C(31), ZZ = C(29, 29);
-const B$ = C(0x9c, 0x9d) + DN + ZZ + C(0x9e, 0x9f);   // the ball
-const BR$ = C(0x86, 0x86) + DN + ZZ + C(0x87, 0x8e);  // a brick
-const SP$ = '  ' + DN + ZZ + '  ';
-const K1$ = '**' + DN + ZZ + '**', K2$ = '..' + DN + ZZ + '..';
-
-function password(r) {   // line 940: each letter shifted back by 2
-  let s = '';
-  for (const ch of P$[r]) { let a = ch.charCodeAt(0) - 2; if (a < 65) a += 26; s += C(a); }
-  return s;
+const GW = 22, GH = 25;          // the 22x25 text-cell playfield (walls included)
+const CELL = 0.5, FLOOR_H = GH * CELL, R_BALL = 0.46;
+function stageBricks(r, room = 0) {
+  if (r === 0) return TROOMS[room].bricks.map(([x, y]) => [x, y]);
+  const out = []; let ls = 0;
+  for (let tx = 1; tx <= 19; tx += 2) for (let ty = 0; ty <= 2; ty++) {
+    const v = parseInt(STAGES[r][ls++], 16);
+    for (let i = 0; i < 4; i++) if (v & SQ[i]) out.push([tx, ty * 8 + i * 2 + 1]);
+  }
+  return out;
 }
+const floorName = r => r === 0 ? 'B1' : `${r}F`;
+const stepName = r => r === 0 ? 'TUTORIAL' : `STEP ${r}`;
+const hudName = r => r === 0 ? `TUTORIAL ${G.room + 1}/${TROOMS.length}` : `STEP ${r}`;
 
-async function program() {
-  let L = 50, R = 1, X, Y, JP, Cc, S, TX, TY, VX, VY, SN, NN, F, SE, SS, BX, BY, PQ$ = '';
-  for (;;) switch (L) {
-    case 50: cls(); color(7);
-    case 160: locate(7, 15); color(7); print('PUSH RETURN KEY TO START');
-    case 170:
-      typed = [];
-      title: for (;;) for (let i = 1; i <= 7; i++) {
-        locate(12, 9); color(i); print('DANCING BALL');
-        await sleep(45);
-        if (inkey() === '\r') break title;
-      }
-    case 190:
-      cls(); X = 1; Y = 21; JP = 0; Cc = 1; S = 0;
-      textLine(0, 0, 21, 23, 0x87, 7, true); textLine(0, 24, 21, 24, 0x87, 7, false);
-      {   // line 230: build the stage from its hex map
-        let LS = 0;
-        for (TX = 1; TX <= 20; TX += 2) {
-          for (TY = 0; TY <= 2; TY++) {
-            const v = parseInt(D$[R][LS], 16);
-            for (let i = 0; i <= 3; i++) if (v & SQ[i]) {
-              locate(TX, TY * 8 + i * 2 + 1); color(2); print(BR$, false); S++;
-            }
-            LS++;
-          }
-          await sleep(70);
-        }
-        color(7);
-      }
-    case 250:
-      locate(27, 14); print('STEP ' + num(R)); locate(26, 18); print('PASS WORD');
-      PQ$ = password(R);
-      locate(27, 20); print('[' + PQ$ + ']'); PQ$ = '';
-    case 300: {   // ---- MAIN ----
-      TX = X; TY = Y;
-      const I = inp(0);
-      if (I === 191 && X < 19) { VX = X + 2; VY = Y; SN = 1; NN = 2; L = 460; continue; }
-      if (I === 239 && X > 1) { VX = X - 1; VY = Y; SN = -1; NN = -2; L = 460; continue; }
-    }
-    case 340:
-      F = 0; if (fnp(X, Y + 2) !== 32 || fnp(X + 1, Y + 2) !== 32) F = 1;
-      if (inp(9) === 191 && F === 1) JP = 7;
-      if (JP > 0) { JP--; L = 670; continue; } else if (F === 0) Y++;
-    case 370:
-      locate(TX, TY); print(SP$);
-      if (inp(2) === 127) {
-        color(7); locate(7, 10); print('GIVE UP !'); await forLoop(2000); L = 190; continue;
-      }
-      if (inp(1) === 127) { L = 990; continue; }
-    case 400:
-      locate(X, Y); color(6); print(B$);
-      locate(24, 10); color(Cc); print('DANCING  BALL'); if (++Cc === 8) Cc = 1;
-      await sleep(TICK_MS);
-      L = 300; continue;
+// Tempo: one game tick = one 16th note, so the ball moves on the beat.
+const BPM = 150, BEAT = 60 / BPM, STEP = BEAT / 4;
+const clock = () => performance.now() / 1000;
+const T0 = clock();
 
-    case 460:   // ---- SIDE CHECK ----
-      SE = fnp(VX, VY) !== 32 ? 1 : 0; SS = fnp(VX, VY + 1) !== 32 ? 1 : 0;
-      if (X % 2 !== 0) {
-        if (SE && SS && Y % 2 === 1) { BY = Y; L = 580; continue; }
-        if (!SE && SS) { L = 340; continue; }
-        if (SE && !SS) { BY = Y - 1; L = 580; continue; }
-      }
-      if (!SE && !SS) X += SN;
-      L = 340; continue;
+const PC = ['#000', '#2040ff', '#ff3030', '#ff40ff', '#30ff30', '#30ffff', '#ffff30', '#fff'];
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOutBack = t => { const c = 1.9; t -= 1; return 1 + (c + 1) * t * t * t + c * t * t; };
+const smooth = t => t * t * (3 - 2 * t);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const GROUND = FLOOR_H + 1;                       // grass level = the floor of 1F
+const wx = cx => (cx + 1) * CELL - GW * CELL / 2;                 // centre of 2 cells from column cx
+const wy = (f, cy) => f * FLOOR_H + (GH - 1 - cy) * CELL;          // centre of 2 cells from row cy
 
-    case 580:   // ---- BRICK ERASE ----
-      BX = X + NN; JP = 0; color(2);
-      for (const k of [K1$, K2$, SP$]) {
-        locate(BX, BY); print(k); await beepLoop(1); await forLoop(150);
-      }
-      if (--S === 0) { L = 880; continue; }
-      L = 400; continue;
+// ---------------------------------------------------------------------------
+// Local save
+// ---------------------------------------------------------------------------
+const SAVE_KEY = 'dancingball3d.v1';
+const defaults = () => ({ v: 3, stage: 0, best: 1, mute: false, allClear: false, cleared: [], tutorialDone: false, lang: 'ja' });
+let save = defaults();
+const L = (ja, en) => save.lang === 'en' ? en : ja;   // Japanese by default; ENGLISH button switches
+try {
+  const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+  if (s && typeof s === 'object') { save = Object.assign(defaults(), s);  }
+} catch (e) {}
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
-    case 670:   // ---- UP CHECK ----
-      SE = fnp(X, Y - 1) !== 32 ? 1 : 0; SS = fnp(X + 1, Y - 1) !== 32 ? 1 : 0;
-      if (Y % 2 !== 0) {
-        if (SE && SS && X % 2 === 1) { BX = X; L = 790; continue; }
-        if (!SE && SS) { BX = X + 1; L = 790; continue; }
-        if (SE && !SS) { BX = X - 1; L = 790; continue; }
-      }
-      if (!SE && !SS) Y--; else JP = 0;
-      L = 370; continue;
+// ---------------------------------------------------------------------------
+// The look: a tower of toy blocks. Every brick on a floor has the same colour.
+// ---------------------------------------------------------------------------
+const TOYS = [0xf2453d, 0x2f7bff, 0xffc21f, 0x2fbf62, 0xff8a1e, 0x9b5cff, 0xff6fb1, 0x18bdbd];
+const brickColor = f => TOYS[f % TOYS.length];
 
-    case 790:   // ---- BRICK UP ----
-      color(2); JP = 0; BY = Y - 2;
-      if (fnp(BX, Y - 3) !== 32) { L = 370; continue; }
-      await beepLoop(50);
-      for (let i = 1; i <= 2; i++) {
-        locate(BX, BY); print(SP$);
-        BY--; locate(BX, BY); print(BR$);
-        await forLoop(100);
-      }
-      L = 370; continue;
-
-    case 880:   // ---- STAGE CLEAR ----
-      locate(3, 10); color(7); print('STEP ' + num(R) + ' CLEAR !');
-      await beepLoop(200); await forLoop(1500);
-      if (++R < 13) { L = 190; continue; }
-    case 900:
-      // The original line reads "PRIT PG$" (typo for PRINT PQ$) and stops with
-      // a Syntax error before showing the password; here it is shown as intended.
-      cls(); color(7); locate(7, 10); print('ENDING PASSWORD:', false);
-      print(password(R));
-      locate(7, 14); print('PUSH RETURN KEY');
-      typed = [];
-      while (inkey() !== '\r') await sleep(30);
-      R = 1; L = 50; continue;
-
-    case 990: { // ---- INPUT PASS WORD ----
-      let PA$ = '';
-      locate(28, 20); print('    ', false); locate(28, 20); color(7);
-      typed = [];
-      for (let j = 1; j <= 4; j++) {
-        let ch;
-        do { await sleep(16); ch = inkey(); } while (!/^[a-zA-Z]$/.test(ch));
-        ch = ch.toUpperCase(); print(ch, false); PA$ += ch;
-      }
-      const JK = R;
-      for (R = 1; R <= 12; R++) if (password(R) === PA$) break;
-      if (R <= 12) { L = 190; continue; }
-      R = JK;
-      await beepLoop(200);
-      L = 250; continue;
-    }
-    default: throw new Error('no line ' + L);
+// ===========================================================================
+// Game state and logic
+// ===========================================================================
+const G = {
+  state: 'title', stage: Math.min(save.stage, NF), X: 1, Y: 21, prevX: 1, prevY: 21, JP: 0, S: 0,
+  busy: 0, air: false, charge: 0, chargeT: 0, jumpT: -9, dir: 1, moveT: -9, room: 0, peakY: 99, jumped: false, apex: 0,
+  pendingClear: false, grid: new Int16Array(GW * GH), bricks: new Map(), nextId: 1,
+  tickT: 0, nextTick: 0, fx: null, stateT: 0, from: null, to: null, tut: {},
+};
+const occ = (x, y) => x <= 0 || x >= GW - 1 || y <= 0 || y >= GH - 2 || G.grid[y * GW + x] !== 0;
+const brickAt = (x, y) => (x < 0 || y < 0 || x >= GW || y >= GH) ? null : G.bricks.get(G.grid[y * GW + x]) || null;
+function setCells(b, v) {
+  for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+    const x = b.x + dx, y = b.y + dy;
+    if (x >= 0 && x < GW && y >= 0 && y < GH) G.grid[y * GW + x] = v;
   }
 }
-program();
+
+function loadStage(r) {
+  G.stage = r; G.grid.fill(0);
+  for (const b of G.bricks.values()) removeMesh(b.mesh);
+  G.bricks.clear(); G.S = 0;
+  const now = clock();
+  for (const [x, y] of stageBricks(r, G.room)) {
+    const b = { id: G.nextId++, x, y, ry: y, born: now + x * 0.03 + (y % 8) * 0.01, color: brickColor(r) };
+    setCells(b, b.id); G.bricks.set(b.id, b); G.S++;
+    b.mesh = makeBrickMesh(b.color); world.live.add(b.mesh);
+  }
+  G.X = G.prevX = 1; G.Y = G.prevY = 21; G.JP = 0; G.busy = 0; G.air = false; G.charge = 0;
+  G.pendingClear = false; G.fx = null; G.focus = null; G.jumpHit = false; G.tut = {}; G.jumped = false; G.hang = 0; G.stuckT = 0; clearStairs();
+  document.body.classList.toggle('tutorial', r === 0);
+  save.stage = r; if (r > 0) save.best = Math.max(save.best, r); persist();
+  tutKey = ''; refreshFloors(); refreshHUD(); refreshTut();
+}
+
+const KEYS = {
+  right: ['ArrowRight', 'KeyD', 'Numpad6', 'Digit6', 'TouchRight'],
+  left: ['ArrowLeft', 'KeyA', 'Numpad4', 'Digit4', 'TouchLeft'],
+  jump: ['Space', 'ArrowUp', 'KeyZ', 'KeyW', 'TouchJump'],
+};
+const held = new Set(), latched = new Set();
+const pressed = k => KEYS[k].some(c => held.has(c) || latched.has(c));
+
+const HANG = 3;   // ticks the ball floats at the top of a full jump
+function tick(now) {
+  G.prevX = G.X; G.prevY = G.Y; G.tickT = now;
+  if (G.stuckT && now - G.stuckT > 2.4) { G.stuckT = 0; giveUp(now); return; }
+  if (G.busy > 0) {
+    if (--G.busy === 0) { if (G.pendingClear) startClear(now); else checkStuck(now); }
+    return;
+  }
+  const R = pressed('right'), L = pressed('left'), J = pressed('jump');
+  latched.clear();
+  // ---- side (lines 310-330, 460-540)
+  const side = R && !L && G.X < 19 ? 1 : L && !R && G.X > 1 ? -1 : 0;
+  if (side) {
+    G.dir = side;
+    const VX = side > 0 ? G.X + 2 : G.X - 1, Y = G.Y;
+    const SE = occ(VX, Y), SS = occ(VX, Y + 1);
+    if (G.X % 2 !== 0) {
+      if (SE && SS && Y % 2 === 1) return breakBrick(G.X + 2 * side, Y, side, now);
+      if (SE && !SS) return breakBrick(G.X + 2 * side, Y - 1, side, now);
+    }
+    if (!SE && !SS) { G.X += side; G.moveT = now; tut('move'); }
+  }
+  // ---- fall / jump (lines 340-360). The jump now has a one-tick wind-up:
+  //      the ball crouches on the beat, then takes off on the next tick.
+  const F = occ(G.X, G.Y + 2) || occ(G.X + 1, G.Y + 2);
+  if (G.charge) {
+    G.charge = 0;
+    if (F) { G.JP = 7; G.air = true; G.jumpT = now; G.jumped = true; G.jumpHit = false; G.peakY = G.Y; sfx.jump(); tut('jump'); }
+  } else if (J && F && G.JP === 0) { G.charge = 1; G.chargeT = now; sfx.crouch(); }
+  // The remake adds a short hang at the top of a full jump (HANG ticks), so a
+  // sideways press at the apex has some slack. The 1987 game fell at once.
+  if (G.JP > 0) { G.JP--; const y0 = G.Y; upCheck(now); if (G.JP === 0 && G.Y < y0) G.hang = HANG; }
+  else if (!F) { if (G.hang > 0) G.hang--; else { G.Y++; G.air = true; } }
+  if (G.JP === 0 && (occ(G.X, G.Y + 2) || occ(G.X + 1, G.Y + 2))) {
+    G.air = false; G.jumped = false; G.hang = 0;
+    if (G.Y < 21) tut('ride');   // standing on a block
+  }
+}
+
+function sideTarget(side) {   // the brick the side check (lines 460-520) would break, without moving
+  if (side > 0 ? G.X >= 19 : G.X <= 1) return null;
+  if (G.X % 2 === 0) return null;
+  const VX = side > 0 ? G.X + 2 : G.X - 1, Y = G.Y, SE = occ(VX, Y), SS = occ(VX, Y + 1);
+  if (SE && SS && Y % 2 === 1) return brickAt(G.X + 2 * side, Y);
+  if (SE && !SS) return brickAt(G.X + 2 * side, Y - 1);
+  return null;
+}
+
+function upCheck(now) {   // lines 670-750
+  const X = G.X, Y = G.Y, SE = occ(X, Y - 1), SS = occ(X + 1, Y - 1);
+  if (Y % 2 !== 0) {
+    if (SE && SS && X % 2 === 1) return pushBrick(X, now);
+    if (!SE && SS) return pushBrick(X + 1, now);
+    if (SE && !SS) return pushBrick(X - 1, now);
+  }
+  if (!SE && !SS) { G.Y--; G.peakY = Math.min(G.peakY, G.Y); }
+  else { G.JP = 0; G.fx = { kind: 'bonk', t0: now, dur: 0.22 }; }
+}
+
+function pushBrick(BX, now) {   // lines 790-840
+  G.JP = 0;
+  const BY = G.Y - 2, b = brickAt(BX, BY);
+  if (occ(BX, G.Y - 3) || !b) { G.fx = { kind: 'bonk', t0: now, dur: 0.22 }; sfx.bonk(); return; }
+  setCells(b, 0); b.y -= 2; setCells(b, b.id);
+  b.anim = { from: b.y + 2, to: b.y, t0: now };
+  G.fx = { kind: 'push', t0: now, dur: STEP * 2.6 };
+  G.busy = 2; sfx.push(); tut('push');
+  fxShock(new THREE.Vector3(wx(G.X), wy(G.stage, G.Y) + R_BALL + 0.02, 0), now);
+}
+
+function breakBrick(BX, BY, dir, now) {   // lines 580-630
+  G.JP = 0; G.hang = 0;
+  const b = brickAt(BX, BY);
+  if (!b) return;
+  setCells(b, 0); G.bricks.delete(b.id); G.S--;
+  tut('break'); if (G.air) tut('airbreak');
+  // the first break of a jump gets a close-up and a short hit-stop (2 extra ticks)
+  const hit = G.jumped && !G.jumpHit, len = hit ? 4.5 : 3;
+  if (hit) {
+    G.jumpHit = true;
+    G.focus = { t0: now, p: new THREE.Vector3((wx(G.X) + wx(b.x)) / 2, (wy(G.stage, G.Y) + wy(G.stage, b.y)) / 2 + 0.2, 0) };
+  }
+  crumble(b, dir, now, STEP * len);
+  fxNote(new THREE.Vector3(wx(b.x), wy(G.stage, b.y), 0), b.color, now + STEP * (len - 1)); sfx.note(STEP * (len - 1));
+  G.fx = { kind: 'break', t0: now, dur: STEP * len, dir };
+  G.busy = hit ? 5 : 3; sfx.brk(STEP * (len - 3));
+  if (G.S === 0) G.pendingClear = true;
+  refreshHUD();
+}
+
+// ---------------------------------------------------------------------------
+// Dead-end check. Bricks only change when one is broken or pushed, so after
+// each of those we search, with the same tick rules and every possible input,
+// whether all the remaining bricks can still be broken. If the search finishes
+// without finding a way, the stage can no longer be cleared.
+// Returns true (clearable), false (dead end) or null (gave up: too big to tell).
+// ---------------------------------------------------------------------------
+function canStillClear(budget = 80000) {
+  const bricks = [...G.bricks.values()].map(b => ({ x: b.x, y: b.y }));
+  const ball = { X: G.X, Y: G.Y, JP: G.JP, hang: G.hang || 0, charge: G.charge };
+  const seen = new Set(); let work = 0;
+  const INPUTS = [[0, 0], [1, 0], [-1, 0], [0, 1], [1, 1], [-1, 1]];
+  const skey = st => (((st.X * 25 + st.Y) * 8 + st.JP) * 4 + st.hang) * 2 + st.charge;
+  function explore(bs, start) {
+    const cells = new Int16Array(GW * GH);
+    bs.forEach((b, i) => { if (b) for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) cells[(b.y + dy) * GW + b.x + dx] = i + 1; });
+    const oc = (x, y) => x <= 0 || x >= GW - 1 || y <= 0 || y >= GH - 2 || cells[y * GW + x] !== 0;
+    const at = (x, y) => cells[y * GW + x] - 1;
+    const visited = new Uint8Array(22 * 25 * 64), queue = [start], events = [];
+    visited[skey(start)] = 1;
+    while (queue.length) {
+      const cur = queue.pop();
+      if (++work > budget) throw 'budget';
+      for (const [side, J] of INPUTS) {
+        let { X, Y, JP, hang, charge } = cur, ev = null;
+        if (side && (side > 0 ? X < 19 : X > 1)) {          // side check, as in tick()
+          const VX = side > 0 ? X + 2 : X - 1, SE = oc(VX, Y), SS = oc(VX, Y + 1);
+          if (X % 2 !== 0 && SE && SS && Y % 2 === 1) ev = { k: 'break', i: at(X + 2 * side, Y) };
+          else if (X % 2 !== 0 && SE && !SS) ev = { k: 'break', i: at(X + 2 * side, Y - 1) };
+          else if (!SE && !SS) X += side;
+        }
+        if (ev) { if (ev.i >= 0) events.push({ ...ev, st: { X, Y, JP: 0, hang: 0, charge } }); continue; }
+        const F = oc(X, Y + 2) || oc(X + 1, Y + 2);
+        if (charge) { charge = 0; if (F) JP = 7; }
+        else if (J && F && JP === 0) charge = 1;
+        if (JP > 0) {                                        // up check / push
+          JP--; const y0 = Y, SE = oc(X, Y - 1), SS = oc(X + 1, Y - 1);
+          let BX = -1;
+          if (Y % 2 !== 0) BX = SE && SS && X % 2 === 1 ? X : !SE && SS ? X + 1 : SE && !SS ? X - 1 : -1;
+          if (BX >= 0) {
+            JP = 0; const i = at(BX, Y - 2);
+            if (i >= 0 && !oc(BX, Y - 3)) events.push({ k: 'push', i, st: { X, Y, JP: 0, hang, charge } });
+          } else if (!SE && !SS) Y--; else JP = 0;
+          if (JP === 0 && Y < y0) hang = HANG;
+        } else if (!F) { if (hang > 0) hang--; else Y++; }
+        if (JP === 0 && (oc(X, Y + 2) || oc(X + 1, Y + 2))) hang = 0;
+        const n = { X, Y, JP, hang, charge }, k = skey(n);
+        if (!visited[k]) { visited[k] = 1; queue.push(n); }
+      }
+    }
+    return events;
+  }
+  function solve(bs, start, left) {
+    const key = bs.map(b => b ? b.x + ',' + b.y : '-').join(' ') + '|' + skey(start);
+    if (seen.has(key)) return false; seen.add(key);
+    const evs = explore(bs, start);
+    evs.sort((a, b) => (a.k === 'break' ? 0 : 1) - (b.k === 'break' ? 0 : 1));
+    for (const e of evs) {
+      if (e.k === 'break' && left === 1) return true;
+      const nb = bs.slice();
+      if (e.k === 'break') nb[e.i] = null; else nb[e.i] = { x: bs[e.i].x, y: bs[e.i].y - 2 };
+      if (solve(nb, e.st, e.k === 'break' ? left - 1 : left)) return true;
+    }
+    return false;
+  }
+  try { return bricks.length === 0 || solve(bricks, ball, bricks.length); }
+  catch (e) { if (e === 'budget') return null; throw e; }
+}
+function checkStuck(now) {
+  if (G.state !== 'play' || G.stuckT || G.S === 0) return;
+  if (canStillClear() === false) {
+    G.stuckT = now;
+    banner(L('もうクリアできない…', 'No way to clear now…'), L('自動でやり直します', 'Restarting automatically'), 2.2);
+  }
+}
+
+function startClear(now) {
+  const r = G.stage;
+  if (r === 0 && G.room < TROOMS.length - 1) {
+    G.state = 'troom'; G.stateT = now; sfx.clear(); confetti(new THREE.Vector3(wx(G.X), wy(0, G.Y), 0), 40);
+    tutShow(true); return;
+  }
+  G.state = 'clear'; G.stateT = now;
+  save.cleared[r] = true;
+  if (r === 0) save.tutorialDone = true;
+  save.best = Math.max(save.best, Math.min(r + 1, NF));
+  save.stage = r < NF ? r + 1 : 1; if (r === NF) save.allClear = true; persist();
+  G.from = new THREE.Vector3(wx(G.X), wy(r, G.Y), 0);
+  // the last climb ends at the music box's winding key
+  G.to = r < NF ? new THREE.Vector3(wx(1), wy(r + 1, 21), 0) : new THREE.Vector3(KEY_SPOT.x, wy(NF + 1, 21), KEY_SPOT.z);
+  banner(`${stepName(r)} CLEAR!`, r < NF ? L(`♪ 音がそろった！ 音符の階段で ${floorName(r + 1)} へ`, `♪ Notes freed! Up the note stairs to ${floorName(r + 1)}`)
+    : L('♪ 全部の音がそろった！ てっぺんへ', '♪ Every note is free! To the top'), 2.2);
+  buildStairs(brickColor(r));
+  sfx.clear(); confetti(G.from, 70);
+  document.body.classList.remove('tutorial');
+  refreshFloors(); refreshHUD();
+}
+
+function giveUp(now) {
+  if (G.state !== 'play') return;
+  G.state = 'giveup'; G.stateT = now; banner('GIVE UP !', '', 1.2); sfx.giveup();
+}
+
+// Each stage (and the tutorial) opens close on the ball: a fist pump, then the camera pulls back.
+const READY_T = 1.7, READY_PUMP = [0.35, 1.15];
+// the step banner waits until the camera pulls back, so it doesn't cover the fist pump
+function startReady(now) {
+  G.state = 'ready'; G.stateT = now; latched.clear();
+  G.readyBanner = G.stage > 0 ? [stepName(G.stage), `${floorName(G.stage)} ／ 12F`] : null;
+}
+function beginPlay(r) {
+  document.body.classList.add('playing');
+  show('title', false); show('ending', false);
+  G.room = 0; loadStage(r);
+  startReady(clock()); G.tickT = clock();
+}
+
+// ---------------------------------------------------------------------------
+// Opening story (plays when the tutorial is started from the title)
+// ---------------------------------------------------------------------------
+const INTRO = [
+  { t: 0, ja: '塔のてっぺんでは、番人がオルゴールのばねを巻いて、街じゅうに音楽を届けていた。',
+    en: 'At the top of the tower, the keeper wound the music box, and music filled the whole town.' },
+  { t: 5.0, ja: 'ある日、突風が吹いて、番人は遠くへ飛ばされてしまった。',
+    en: 'One day a gust of wind blew the keeper far, far away.' },
+  { t: 7.4, ja: 'ばねが止まると、オルゴールの音は塔じゅうに飛び散り、ブロックになって固まってしまった。',
+    en: 'With no one to wind the spring, the notes flew all over the tower and hardened into blocks.' },
+  { t: 12.8, ja: 'でも、地下で眠っていたボールのリズムだけは、まだ止まっていなかった。',
+    en: 'But down in the basement, one little ball still had its rhythm.' },
+  { t: 17.2, ja: 'ブロックを壊して音を取り戻し、てっぺんでばねを巻こう！',
+    en: 'Break the blocks to free the notes, climb to the top, and wind the spring!' },
+];
+const INTRO_END = 21.5;
+// story beats (seconds from the start of the opening)
+const IN_GUST = 5.0, IN_BURST = 6.8, IN_SINK = 8.4, IN_WAKE = 14.4, IN_BAND = 17.4;
+function startGame(r) { if (r === 0) startIntro(); else beginPlay(r); }
+function startIntro() {
+  initAudio();
+  G.room = 0; loadStage(0);
+  G.state = 'intro'; G.stateT = clock(); G.introLine = -1; G.dropped = new Set(); G.drops = [];
+  G.gustDone = G.burstDone = false;
+  show('title', false); show('ending', false); document.body.classList.add('intro');
+  frame.cam = null;
+}
+function endIntro() {
+  if (G.state !== 'intro') return;
+  for (const d of G.drops) { removeMesh(d.m); removeMesh(d.n); }
+  G.drops = []; latched.clear();
+  document.body.classList.remove('intro'); $('storyTxt').classList.remove('on');
+  beginPlay(0);
+}
+function updateIntro(now, dt) {
+  const t = now - G.stateT;
+  let line = -1; INTRO.forEach((l, i) => { if (t >= l.t) line = i; });
+  if (line !== G.introLine) {
+    G.introLine = line; const el = $('storyTxt'); el.classList.remove('on');
+    setTimeout(() => { if (G.state === 'intro') { el.textContent = L(INTRO[line].ja, INTRO[line].en); el.classList.add('on'); } }, line ? 350 : 50);
+  }
+  if (t >= IN_GUST && !G.gustDone) { G.gustDone = true; sfx.wind(); }
+  if (t >= IN_BURST && !G.burstDone) { G.burstDone = true; noteBurst(world.musicBoxPos.clone().add(new THREE.Vector3(0, 0.6, 0)), 30); }
+  // as the camera sinks past each floor, notes rain into it and harden into its blocks
+  if (t > IN_SINK + 0.6 && t < IN_SINK + 4.5) for (let f = NF; f >= 1; f--) {
+    if (G.dropped.has(f) || world.camT.y > wy(f, 0) + FLOOR_H + 2) continue;
+    G.dropped.add(f);
+    const list = stageBricks(f), col = brickColor(f);
+    for (const [x, y] of list.length > 40 ? list.filter((_, i) => i % Math.ceil(list.length / 40) === 0) : list) {
+      const m = makeBrickMesh(col), ty = wy(f, y), n = noteSprite(col, 0.8);
+      m.position.set(wx(x), ty, 0); m.visible = false; scene.add(m);
+      n.position.set(wx(x) + rnd(-1, 1), ty + rnd(4, 8), 0); scene.add(n);
+      G.drops.push({ m, n, ty, v: -rnd(0, 4), pop: 0 });
+    }
+  }
+  for (const d of G.drops) {
+    if (d.pop) { const k = Math.min(1, 0.35 + (now - d.pop) * 6); d.m.scale.setScalar(k); continue; }
+    d.v -= 40 * dt; d.n.position.y += d.v * dt; d.n.position.x = lerp(d.n.position.x, d.m.position.x, 1 - Math.exp(-dt * 6));
+    if (d.n.position.y <= d.ty) { d.pop = now; d.m.visible = true; d.m.scale.setScalar(0.35); removeMesh(d.n); }
+  }
+  if (t > INTRO_END) endIntro();
+}
+
+// ---------------------------------------------------------------------------
+// Ending: the freed notes fly home, the ball winds the spring, the keeper returns
+// ---------------------------------------------------------------------------
+const END_WIND = 1.8, END_WOUND = 4.4, END_KEEPER = 5.0;
+function startEnding(now) {
+  G.state = 'ending'; G.stateT = now; G.endCard = false; G.endNotes = []; G.endLine = -1;
+  document.body.classList.remove('playing'); document.body.classList.add('endstory'); refreshFloors();
+  const home = world.musicBoxPos.clone().add(new THREE.Vector3(0, 0.7, 0));
+  for (let i = 0; i < 40; i++) {
+    const f = 1 + (i % NF), col = brickColor(f), sp = noteSprite(col, 0.8);
+    const from = new THREE.Vector3(rnd(-8, 8), world.summit.position.y - rnd(2, 11), rnd(-1, 4)); sp.position.copy(from); sp.visible = false; scene.add(sp);
+    G.endNotes.push({ sp, from, home, t0: 0.1 + i * 0.04, dur: 1.2 + rnd(0, 0.5), done: false });
+  }
+}
+function updateEnding(now) {
+  const et = now - G.stateT;
+  for (const n of G.endNotes) {
+    if (n.done) continue;
+    const u = (et - n.t0) / n.dur; if (u < 0) continue;
+    n.sp.visible = true;
+    const k = smooth(Math.min(1, u)), sw = Math.sin(u * Math.PI) * 3;
+    n.sp.position.lerpVectors(n.from, n.home, k); n.sp.position.x += Math.sin(u * 7 + n.t0 * 9) * sw * 0.4; n.sp.position.y += sw;
+    if (u >= 1) { n.done = true; removeMesh(n.sp); if (Math.random() < 0.3) sfx.note(); }
+  }
+  const line = et < END_WIND ? 0 : et < END_WOUND + 0.2 ? 1 : 2;
+  if (line !== G.endLine) {
+    G.endLine = line; const el = $('storyTxt'); el.classList.remove('on');
+    if (line < 2) setTimeout(() => { if (G.state === 'ending') { el.textContent = line === 0
+      ? L('取り戻した音が、オルゴールへ帰っていく…', 'The freed notes fly home to the music box…')
+      : L('ボールが、ばねを巻く！', 'The ball winds the spring!'); el.classList.add('on'); } }, 250);
+  }
+  if (et > END_WOUND + 0.2 && !G.endCard) { G.endCard = true; document.body.classList.remove('endstory'); show('ending', true); }
+}
+function clearEnding() { document.body.classList.remove('endstory'); $('storyTxt').classList.remove('on'); for (const n of G.endNotes || []) removeMesh(n.sp); G.endNotes = []; }
+
+function toTitle() {
+  clearEnding(); clearStairs();
+  G.state = 'title'; document.body.classList.remove('playing', 'tutorial');
+  show('ending', false); show('title', true); buildTitle(); refreshFloors();
+}
+
+// ---------------------------------------------------------------------------
+// Tutorial guide
+// ---------------------------------------------------------------------------
+function tut(k) { if (G.stage !== 0 || G.tut[k]) return; G.tut[k] = true; refreshTut(); }
+let tutKey = '';
+function refreshTut() {
+  if (G.stage !== 0) return;
+  const room = TROOMS[G.room], i = room.steps.findIndex(([k]) => !G.tut[k]);
+  const step = room.steps[i < 0 ? room.steps.length - 1 : i], key = G.room + ':' + step[0];
+  if (key === tutKey) return;
+  const first = !tutKey.startsWith(G.room + ':'); tutKey = key;
+  const draw = () => {
+    $('tutBox').innerHTML = `<div class="h">TUTORIAL ${G.room + 1} / ${TROOMS.length} ― ${L(room.title[0], room.title[1])}</div>
+      <div class="dots">${room.steps.map((_, k) => k <= Math.max(0, i < 0 ? 99 : i) ? '<b>●</b>' : '○').join('')}</div>
+      <div class="msg"><div class="one">${L(step[1], step[2])}</div></div>
+      <div class="foot">${L('困ったら G でやり直し', 'Stuck? Press G to retry')}</div>`;
+    const b = $('tutBox'); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash');
+    setTimeout(() => b.classList.remove('flash'), 200);
+  };
+  if (first) draw(); else { tutShow(false); setTimeout(draw, 650); }
+}
+function tutShow(roomDone) {   // a short "OK!" between instructions
+  $('tutBox').innerHTML = `<div class="ok">${roomDone ? 'CLEAR!' : 'OK!'}</div>
+    <div class="msg"><div class="one">${roomDone ? L('よくできました！', 'Well done!') : L('いいね！', 'Nice!')}</div></div>`;
+}
+
+// ===========================================================================
+// 3D world
+// ===========================================================================
+const canvas = document.getElementById('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 600);
+let scene = null;
+const world = {};
+const geo = {
+  rbox: new RoundedBoxGeometry(0.94, 0.94, 0.94, 3, 0.13),
+  shard: new THREE.BoxGeometry(0.2, 0.2, 0.2),
+  confetti: new THREE.PlaneGeometry(0.18, 0.1),
+  ring: new THREE.RingGeometry(0.4, 0.55, 40),
+  button: new THREE.CylinderGeometry(0.2, 0.2, 0.08, 20),
+};
+const SPARK = 0xffd23f;
+const fxList = [], parts = [];
+
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const mat = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.05, ...opts });
+function removeMesh(m) { if (m && m.parent) m.parent.remove(m); }
+function seeded(seed) { let s = Math.abs(seed * 9301 + 49297) % 233280; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+
+// ---- wood grain
+function drawWood(g, w, h, seed) {
+  const r = seeded(seed);
+  g.fillStyle = '#e6b77d'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 46; i++) {
+    g.strokeStyle = `rgba(140,80,30,${0.06 + r() * 0.14})`; g.lineWidth = 1 + r() * 2.5;
+    const y = r() * h; g.beginPath(); g.moveTo(0, y);
+    for (let x = 0; x <= w; x += 16) g.lineTo(x, y + Math.sin(x * 0.025 + i) * 3);
+    g.stroke();
+  }
+}
+const woodCache = new Map();
+function woodMat(w, h) {
+  const key = `${w.toFixed(2)}x${h.toFixed(2)}`;
+  if (woodCache.has(key)) return woodCache.get(key);
+  const map = world.woodMap.clone(); map.repeat.set(Math.max(1, w / 3), Math.max(1, h / 3)); map.needsUpdate = true;
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.75 });
+  woodCache.set(key, m); return m;
+}
+// ---- bricks: one material per colour, cached
+const brickMats = new Map();
+function brickMat(color) {
+  if (!brickMats.has(color)) brickMats.set(color, mat(color));
+  return brickMats.get(color);
+}
+function makeBrickMesh(color) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(geo.rbox, brickMat(color));
+  m.castShadow = m.receiveShadow = true; g.add(m);
+  const bt = new THREE.Mesh(geo.button, world.buttonMat);
+  bt.rotation.x = Math.PI / 2; bt.position.z = 0.47; bt.castShadow = true; g.add(bt);
+  g.scale.setScalar(0.001);
+  return g;
+}
+
+// ---- the dancing ball: yellow, with eyes and arms
+function buildBall() {
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffcc14, roughness: 0.32, emissive: 0xffaa00, emissiveIntensity: 0.04 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .25 });
+  const black = new THREE.MeshBasicMaterial({ color: 0x111111 });
+  const armMat = new THREE.MeshStandardMaterial({ color: 0xff9a1a, roughness: .5 });
+  const ball = new THREE.Group(), squash = new THREE.Group(), spin = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(R_BALL, 40, 28), bodyMat); body.castShadow = true;
+  // a darker belt so the sideways spin reads clearly
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(R_BALL * 0.96, 0.03, 6, 48),
+    new THREE.MeshStandardMaterial({ color: 0xe08a00, roughness: .4 }));
+  belt.rotation.x = Math.PI / 2; belt.position.y = -0.13;
+  spin.add(body, belt);
+  const eyes = new THREE.Group(); spin.add(eyes);
+  const pupils = [];
+  for (const s of [-1, 1]) {
+    const e = new THREE.Group(); e.position.set(s * 0.15, 0.1, R_BALL * 0.83);
+    const w = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), white); w.scale.set(1, 1.35, 0.6);
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), black); p.position.set(0, -0.01, 0.06);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), white); hl.position.set(0.022, 0.03, 0.105);
+    e.add(w, p, hl); eyes.add(e); pupils.push(p);
+  }
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const pv = new THREE.Group(); pv.position.set(s * R_BALL * 0.9, -0.04, 0);
+    const a = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.3, 8), armMat); a.position.y = -0.17;
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 10), white); h.position.y = -0.34; h.castShadow = true;
+    pv.add(a, h); spin.add(pv); arms.push({ pv, s, a: 0.4, f: 0 });
+  }
+  ball.add(squash); squash.add(spin); scene.add(ball);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(R_BALL * 1.35, 0.03, 6, 48), ringMat);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(R_BALL * 1.7, 0.018, 6, 48), ringMat);
+  ring1.rotation.x = ring2.rotation.x = Math.PI / 2; squash.add(ring1, ring2);
+  const streaks = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const s = new THREE.Mesh(new THREE.TorusGeometry(R_BALL * 1.15, 0.05, 4, 24, Math.PI * 0.45), ringMat);
+    s.rotation.x = Math.PI / 2; s.rotation.z = i * Math.PI * 2 / 3; streaks.add(s);
+  }
+  spin.add(streaks);
+  Object.assign(world, { ball, squash, spin, eyes, pupils, arms, ringMat, streaks,
+    spinA: 0, scl: new THREE.Vector3(1, 1, 1), eyeS: 1 });
+}
+
+// ---- the back wall of each floor: pastel polka dots with arched windows onto the sky
+function drawBackWall(g, f, w, h) {
+  if (f === 0) {   // basement: stacked stones in warm earth tones, no windows
+    const r = seeded(5); g.fillStyle = '#7a5a3f'; g.fillRect(0, 0, w, h);
+    for (let y = 0, row = 0; y < h; y += 22, row++) for (let x = (row % 2) * -14; x < w; x += 28) {
+      g.fillStyle = `hsl(${28 + r() * 14},${32 + r() * 14}%,${52 + r() * 12}%)`;
+      g.beginPath(); g.roundRect(x + 1.5, y + 1.5, 25, 19, 6); g.fill();
+    }
+    return;
+  }
+  const hue = (f * 29 + 190) % 360;
+  g.fillStyle = `hsl(${hue},70%,86%)`; g.fillRect(0, 0, w, h);
+  g.fillStyle = `hsla(${hue},80%,97%,.9)`;
+  for (let y = 10; y < h; y += 20) for (let x = (y / 20 % 2) * 10 + 10; x < w; x += 20) {
+    g.beginPath(); g.arc(x, y, 3.2, 0, Math.PI * 2); g.fill();
+  }
+  for (const cx of [55, 145]) {
+    g.fillStyle = '#fff'; g.beginPath(); g.moveTo(cx - 26, 170); g.lineTo(cx - 26, 62); g.arc(cx, 62, 26, Math.PI, 0); g.lineTo(cx + 26, 170); g.fill();
+    g.fillStyle = '#9fd8ff'; g.beginPath(); g.moveTo(cx - 20, 164); g.lineTo(cx - 20, 62); g.arc(cx, 62, 20, Math.PI, 0); g.lineTo(cx + 20, 164); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.95)'; for (const [dx, dy, r] of [[-6, 110, 9], [4, 106, 11], [12, 112, 8]]) { g.beginPath(); g.arc(cx + dx, dy, r, 0, 7); g.fill(); }
+    g.fillStyle = '#fff'; g.fillRect(cx - 1.5, 40, 3, 124); g.fillRect(cx - 20, 110, 40, 3);
+  }
+}
+
+// the tower's keeper: a little wind-up toy who winds the music box
+function buildKeeper() {
+  const g = new THREE.Group();
+  const coat = mat('#3d7fd6', { roughness: .5 }), skin = mat('#ffe0c2', { roughness: .6 }), red = mat('#e2574c', { roughness: .5 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.55, 18), coat); body.position.y = 0.42; g.add(body);
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.07, 18), mat('#ffd23f')); belt.position.y = 0.33; g.add(belt);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 18, 14), skin); head.position.y = 0.85; g.add(head);
+  const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.26, 16), red); hat.position.y = 1.08; g.add(hat);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 18), red); brim.position.y = 0.96; g.add(brim);
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), mat('#222')); eye.position.set(sx * 0.07, 0.87, 0.165); g.add(eye);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.2), mat('#333')); foot.position.set(sx * 0.1, 0.05, 0.03); g.add(foot);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.16, 8), mat('#333')); leg.position.set(sx * 0.1, 0.15, 0); g.add(leg);
+  }
+  const arm = sx => {
+    const pv = new THREE.Group(); pv.position.set(sx * 0.25, 0.62, 0); g.add(pv);
+    const a = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.34, 8), coat); a.position.y = -0.17; pv.add(a);
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), skin); h.position.y = -0.35; pv.add(h);
+    return pv;
+  };
+  const armL = arm(-1), armR = arm(1);
+  const wkey = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 6, 14), mat('#e8b84a', { metalness: .7, roughness: .3 }));
+  wkey.position.set(0, 0.5, -0.3); g.add(wkey);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return { g, armL, armR, wkey };
+}
+
+function buildWorld() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x9fd8ff);
+  scene.fog = new THREE.Fog(0xc4e8ff, 34, 95);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+  // lights
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x88aa66, 1.4));
+  const sun = new THREE.DirectionalLight(0xfff2dd, 2.2);
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 });
+  sun.shadow.bias = -0.0015; scene.add(sun, sun.target); world.sun = sun;
+
+  // shared materials
+  world.buttonMat = mat(0xffffff, { roughness: .3 });
+  world.previewMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false, roughness: .4 });
+  world.sparkMat = new THREE.MeshBasicMaterial({ color: SPARK });
+  world.confettiMats = ['#ff2bd6', '#29f0ff', '#ffe600', '#30ff30', '#ffffff', '#ff7a1a']
+    .map(c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+  world.woodMap = canvasTex(256, 256, (g, w, h) => drawWood(g, w, h, 9), true);
+  const blockCols = ['#e2574c', '#3d7fd6', '#e0a82a', '#3fae6a'].map(c => mat(c, { roughness: .5 }));
+
+  // ---- the tower: floor 0 = tutorial basement (B1), floors 1..12 = steps, roof on top
+  world.floors = [];
+  const tower = new THREE.Group(); scene.add(tower);
+  const addBlock = (w, h, d, x, y, z, parent, m) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || woodMat(w, h));
+    mesh.position.set(x, y, z); mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh);
+    return mesh;
+  };
+  const FW = GW * CELL;   // 11
+  // Behind the flat front, the tower is the back half of a round tower: a half
+  // cylinder per floor, a wooden band at each floor line and a half-disc deck,
+  // so it reads as a round toy tower when the camera goes around it.
+  const shellMat = woodMat(TOWER_R * 3, FLOOR_H).clone(); shellMat.side = THREE.DoubleSide;
+  const deckMat = woodMat(TOWER_R, TOWER_R).clone(); deckMat.side = THREE.DoubleSide;
+  const shellGeo = new THREE.CylinderGeometry(TOWER_R, TOWER_R, FLOOR_H, 56, 1, true, Math.PI / 2, Math.PI);
+  const bandGeo = new THREE.TorusGeometry(TOWER_R + 0.06, 0.2, 10, 56, Math.PI);
+  const deckGeo = new THREE.CircleGeometry(TOWER_R, 56, 0, Math.PI);
+  for (let f = 0; f <= NF + 1; f++) {
+    const yb = f * FLOOR_H, fl = new THREE.Group(); tower.add(fl);
+    addBlock(FW, 1.0, 1.6, 0, yb + 0.5, 0, fl);            // floor slab: rows 23-24
+    addBlock(FW + 3.6, 0.3, 2.3, 0, yb + 0.15, 0.1, fl);   // a plank between floors
+    const deck = new THREE.Mesh(deckGeo, deckMat); deck.rotation.x = -Math.PI / 2; deck.position.y = yb + 1; deck.receiveShadow = true; fl.add(deck);
+    const band = new THREE.Mesh(bandGeo, woodMat(FW + 3.6, 0.3)); band.rotation.x = -Math.PI / 2; band.position.y = yb + 0.3;
+    band.castShadow = band.receiveShadow = true; fl.add(band);
+    if (f === NF + 1) { world.floors.push({ group: fl }); break; }
+    const shell = new THREE.Mesh(shellGeo, shellMat); shell.position.y = yb + FLOOR_H / 2 + 0.3;
+    shell.castShadow = shell.receiveShadow = true; fl.add(shell);
+    addBlock(0.5, FLOOR_H - 1, 1.6, -FW / 2 + 0.25, yb + 1 + (FLOOR_H - 1) / 2, 0, fl);  // column 0
+    addBlock(0.5, FLOOR_H - 1, 1.6, FW / 2 - 0.25, yb + 1 + (FLOOR_H - 1) / 2, 0, fl);   // column 21
+    addBlock(FW - 1, 0.5, 1.6, 0, yb + FLOOR_H - 0.25, 0, fl);                            // row 0
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(FW - 1, FLOOR_H - 1.5),
+      new THREE.MeshStandardMaterial({ map: canvasTex(200, 220, (g, w, h) => drawBackWall(g, f, w, h)), roughness: .9 }));
+    back.position.set(0, yb + 1 + (FLOOR_H - 1.5) / 2, -0.55); back.receiveShadow = true; fl.add(back);
+    // faint preview of this floor's stage, in its colour
+    const list = stageBricks(f);
+    const inst = new THREE.InstancedMesh(geo.rbox, world.previewMat, list.length);
+    const m4 = new THREE.Matrix4(), col = new THREE.Color(brickColor(f));
+    list.forEach(([x, y], k) => { inst.setMatrixAt(k, m4.makeTranslation(wx(x), wy(f, y), 0)); inst.setColorAt(k, col); });
+    fl.add(inst);
+    const plate = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true }));
+    plate.position.set(FW / 2 + 3.0, yb + FLOOR_H / 2, 0.4); plate.scale.set(2.8, 1.4, 1);
+    fl.add(plate);
+    world.floors.push({ group: fl, preview: inst, plate, f });
+  }
+  {
+    // pillars of plain toy blocks: no letters or numbers (they'd read as floor
+    // numbers or hints), just a jumble of shapes stacked up the whole height
+    const SHAPES = [
+      { g: new THREE.BoxGeometry(0.98, 0.98, 0.98), h: 0.98, w: 5 },                    // cube
+      { g: new RoundedBoxGeometry(1.0, 1.0, 1.0, 4, 0.3), h: 1.0, w: 2 },               // soft cube
+      { g: new THREE.BoxGeometry(1.25, 0.45, 1.25), h: 0.45, w: 3 },                    // flat slab
+      { g: new THREE.CylinderGeometry(0.47, 0.47, 1.0, 28), h: 1.0, w: 3 },             // round post
+      { g: new THREE.CylinderGeometry(0.58, 0.58, 0.7, 6), h: 0.7, w: 2, spin: 1 },     // hex nut
+      { g: new THREE.BoxGeometry(0.72, 1.5, 0.72), h: 1.5, w: 2, spin: 0.3 },           // tall post
+      { g: new THREE.CylinderGeometry(0.3, 0.62, 0.8, 4), h: 0.8, w: 1, spin: 1 },      // squat pyramid
+    ];
+    const PCOLS = ['#e2574c', '#3d7fd6', '#e0a82a', '#3fae6a', '#a46ad0', '#ee8a3a', '#d9b48a'].map(c => new THREE.Color(c));
+    const top = (NF + 1) * FLOOR_H + 1, picks = SHAPES.map(() => []), rnd1 = seeded(77);
+    const wsum = SHAPES.reduce((a, b) => a + b.w, 0);
+    for (const side of [-1, 1]) {
+      let y = 0, last = -1, lastC = -1;
+      while (y < top - 0.2) {
+        let k, r = rnd1() * wsum;
+        for (k = 0; k < SHAPES.length - 1 && (r -= SHAPES[k].w) > 0; k++);
+        if (k === last && k !== 0) k = 0;             // no two odd shapes in a row
+        if (y + SHAPES[k].h > top) k = 2;              // finish with a slab
+        let c; do c = Math.floor(rnd1() * PCOLS.length); while (c === lastC);
+        picks[k].push({ y: y + SHAPES[k].h / 2, side, c, rot: (rnd1() - 0.5) * (SHAPES[k].spin || 0.18) });
+        y += SHAPES[k].h; last = k; lastC = c;
+      }
+    }
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+    SHAPES.forEach((sh, k) => {
+      if (!picks[k].length) return;
+      const im = new THREE.InstancedMesh(sh.g, mat('#ffffff', { roughness: 0.5 }), picks[k].length);
+      picks[k].forEach((b, j) => {
+        q.setFromEuler(e.set(0, b.rot, 0));
+        im.setMatrixAt(j, m4.compose(new THREE.Vector3(b.side * (FW / 2 + 0.55), b.y, 0.3), q, one));
+        im.setColorAt(j, PCOLS[b.c]);
+      });
+      im.castShadow = im.receiveShadow = true; tower.add(im);
+    });
+  }
+
+  // ---- roof: block battlements, two striped turrets with pointy roofs, and a flag
+  const summit = new THREE.Group(); summit.position.y = (NF + 1) * FLOOR_H + 1; scene.add(summit);
+  for (let i = 0; i < 6; i++) addBlock(0.9, 0.9, 0.9, -4.5 + i * 1.8, 0.45, 0.7, summit, blockCols[i % 4]);
+  const stripe = canvasTex(128, 64, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fff' : '#e2574c'; g.fillRect(i * w / 8, 0, w / 8 + 1, h); } });
+  for (const s of [-1, 1]) {
+    const tw = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 3.4, 24), new THREE.MeshStandardMaterial({ map: stripe, roughness: .6 }));
+    tw.position.set(s * 4.6, 1.7, -0.6); tw.castShadow = true; summit.add(tw);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.45, 2.6, 24), mat(s < 0 ? '#3d7fd6' : '#e0a82a', { roughness: .5 }));
+    cone.position.set(s * 4.6, 4.7, -0.6); cone.castShadow = true; summit.add(cone);
+  }
+  {
+    // the music box the story is about: wooden case, open lid, pinned drum, comb and a dancer
+    const mb = new THREE.Group(); mb.position.set(-1.7, 0, -1.3); summit.add(mb);
+    addBlock(2.4, 1.1, 1.4, 0, 0.55, 0, mb);
+    const hinge = new THREE.Group(); hinge.position.set(0, 1.1, -0.7); hinge.rotation.x = -1.95; mb.add(hinge);
+    const lid = addBlock(2.4, 0.12, 1.4, 0, 0, 0.7, hinge);
+    const mirror = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.0), mat('#ffb3cf', { roughness: .3 }));
+    mirror.position.set(0, -0.07, 0.7); mirror.rotation.x = Math.PI / 2; hinge.add(mirror);
+    const brass = mat('#e8b84a', { metalness: .7, roughness: .3 });
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.3, 20), brass);
+    cyl.geometry.rotateZ(Math.PI / 2); cyl.position.set(-0.35, 1.3, 0.15); mb.add(cyl);
+    for (let i = 0; i < 16; i++) {
+      const pin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.05), brass), a = i * 2.4;
+      pin.position.set(-0.6 + (i % 8) * 0.17, Math.cos(a) * 0.22, Math.sin(a) * 0.22); cyl.add(pin);
+    }
+    const comb = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.06, 0.3), brass); comb.position.set(-0.35, 1.13, 0.45); mb.add(comb);
+    const dancer = new THREE.Group(); dancer.position.set(0.75, 1.1, 0.1); mb.add(dancer);
+    const disk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.07, 24), mat('#ffffff', { roughness: .3 }));
+    disk.position.y = 0.04; dancer.add(disk);
+    const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.32, 16), mat('#ff6fb1', { roughness: .4 })); skirt.position.y = 0.26; dancer.add(skirt);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.26, 10), mat('#ff6fb1')); body.position.y = 0.52; dancer.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 10), mat('#ffe0c2')); head.position.y = 0.72; dancer.add(head);
+    const arms = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 0.03), mat('#ffe0c2')); arms.position.y = 0.6; arms.rotation.z = 0.3; dancer.add(arms);
+    for (const m of [cyl, dancer, lid]) m.castShadow = true;
+    // the winding key on the right-hand side of the case
+    const key = new THREE.Group(); key.position.set(1.32, 0.55, 0); mb.add(key);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 12), brass); shaft.rotation.z = Math.PI / 2; key.add(shaft);
+    for (const sy of [-1, 1]) {
+      const lobe = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 18), brass);
+      lobe.rotation.z = Math.PI / 2; lobe.position.set(0.17, sy * 0.17, 0); key.add(lobe);
+    }
+    world.musicBox = { cyl, dancer, key };
+    world.musicBoxPos = new THREE.Vector3(-1.7, summit.position.y + 1.1, -1.3);
+  }
+  world.keeper = buildKeeper(); summit.add(world.keeper.g); world.summit = summit;
+  // gust streaks for the opening
+  world.gusts = [];
+  const gm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide });
+  for (let i = 0; i < 22; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(rnd(1.5, 3.2), 0.06), gm); m.visible = false; scene.add(m); world.gusts.push(m); }
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 6, 10), mat(0xdddddd, { metalness: .6, roughness: .3 }));
+  pole.position.set(2.2, 3, 0); summit.add(pole);
+  const flagTex = canvasTex(128, 80, (g, w, h) => {
+    g.fillStyle = '#ff4b4b'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#fff'; g.font = '900 34px "M PLUS Rounded 1c", sans-serif'; g.textAlign = 'center'; g.fillText('TOP', w / 2, 52);
+  });
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.1), new THREE.MeshBasicMaterial({ map: flagTex, side: THREE.DoubleSide }));
+  flag.geometry.translate(0.9, 0, 0); flag.position.set(2.25, 5.35, 0); summit.add(flag); world.flag = flag;
+
+  // ---- grass, toys lying around, and drifting clouds
+  // the grass is level with 1F; the tutorial floor (B1) is underground below it.
+  // Like a diorama, the ground is cut off at the tower's front face so B1 shows.
+  const soil = mat(0x6b4a30, { roughness: 1 }), grass = mat(0x7ed957, { roughness: 1 });
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(320, 1.2, 160), [soil, soil, grass, soil, soil, soil]);
+  ground.position.set(0, GROUND - 0.6, 1.3 - 80); ground.receiveShadow = true; scene.add(ground);
+  const front = new THREE.Mesh(new THREE.BoxGeometry(320, 1.2, 160), [soil, soil, grass, soil, soil, soil]);
+  front.position.set(0, GROUND - 0.6, 1.3 + 80); front.receiveShadow = true; front.visible = false; scene.add(front);
+  world.frontGround = front;
+  const earth = new THREE.Mesh(new THREE.BoxGeometry(320, 60, 120), soil);   // behind the basement
+  earth.position.set(0, GROUND - 30.6, -0.9 - 60); scene.add(earth);
+  for (let i = 0; i < 24; i++) {
+    const sz = rnd(1.2, 3), a = rnd(0, Math.PI * 2), r = rnd(11, 34);
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (z > -1.5 || Math.abs(x) < 8) continue;        // only on the grass behind the cut
+    const g = i % 3 === 0 ? new THREE.CylinderGeometry(sz / 2, sz / 2, sz, 20) : new THREE.BoxGeometry(sz, sz, sz);
+    const m = new THREE.Mesh(g, blockCols[i % 4]); m.position.set(x, GROUND + sz / 2, z); m.rotation.y = rnd(0, 3);
+    m.castShadow = m.receiveShadow = true; scene.add(m);
+  }
+  world.decos = [];
+  const cm = new THREE.MeshLambertMaterial({ color: 0xffffff }), sg = new THREE.SphereGeometry(1, 14, 10);
+  for (let i = 0; i < 38; i++) {
+    const c = new THREE.Group();
+    for (let k = 0; k < 5; k++) {
+      const s = new THREE.Mesh(sg, cm); const r = rnd(0.9, 1.7);
+      s.scale.set(r * 1.3, r, r); s.position.set(k * 1.3 - 2.6 + rnd(-.3, .3), rnd(-.2, .5), rnd(-.4, .4)); c.add(s);
+    }
+    const side = Math.random() < .5 ? -1 : 1;
+    c.position.set(side * rnd(10, 30), GROUND + rnd(2, 180), rnd(-30, -4)); c.userData.v = rnd(.2, .6) * (Math.random() < .5 ? -1 : 1);
+    scene.add(c); world.decos.push(c);
+  }
+
+  buildBall();
+  world.live = new THREE.Group(); scene.add(world.live);
+  // a halo on any brick that a sideways press would break right now
+  world.hls = [0, 1].map(() => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.3, 1.3), new THREE.MeshBasicMaterial({ color: 0xfff27a,
+      transparent: true, opacity: 0, depthWrite: false, side: THREE.BackSide })); scene.add(m); return m;
+  });
+  world.camT = new THREE.Vector3(0, wy(G.stage, 12), 0);
+  refreshFloors(); onResize();
+}
+
+function plateTex(f, kind) {
+  return canvasTex(256, 128, (g, w, h) => {
+    const col = kind === 'now' ? getCss('--accent') : kind === 'done' ? getCss('--accent2') : '#888';
+    g.fillStyle = 'rgba(255,255,255,.88)';
+    g.fillRect(4, 4, w - 8, h - 8);
+    g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
+    g.fillStyle = col; g.textAlign = 'center';
+    g.font = `700 ${f === 0 ? 62 : 72}px "Fredoka", "M PLUS Rounded 1c", sans-serif`; g.fillText(floorName(f), w / 2, 74);
+    g.font = '800 22px "M PLUS Rounded 1c", sans-serif';
+    g.fillText(kind === 'done' ? 'CLEAR ✓' : kind === 'now' ? '◀ NOW' : f === 0 ? 'TUTORIAL' : `STEP ${f}`, w / 2, 108);
+  });
+}
+const getCss = v => getComputedStyle(document.body).getPropertyValue(v).trim() || '#fff';
+
+function refreshFloors() {
+  if (!world.floors) return;
+  const st = G.state, title = st === 'title', cur = title ? save.stage : G.stage;
+  for (const fl of world.floors) {
+    if (!fl.preview) continue;
+    const r = fl.f;
+    // upcoming floors show their stage faintly; cleared floors below are empty
+    fl.preview.visible = title ? (!save.cleared[r] || r === cur) : st === 'ending' ? false : r > G.stage;
+    const kind = st === 'ending' ? 'done' : r === cur && st !== 'clear' ? 'now' : save.cleared[r] ? 'done' : '';
+    if (fl.plate.userData.kind !== kind) {
+      fl.plate.material.map?.dispose(); fl.plate.material.map = plateTex(fl.f, kind);
+      fl.plate.material.needsUpdate = true; fl.plate.userData.kind = kind;
+    }
+  }
+  world.live.visible = !title;
+}
+
+// ---------------------------------------------------------------------------
+// Effects
+// ---------------------------------------------------------------------------
+function crumble(b, dir, now, dur = STEP * 3) {
+  const m = b.mesh, shardMat = brickMat(b.color), f = G.stage;
+  m.traverse(o => { if (o.material) { o.material = o.material.clone(); o.material.emissive?.set(0xffffff); } });
+  fxList.push({ t0: now, dur, update(u) {
+    // "**" -> ".." -> gone, as in the original: flash, crack, shatter
+    if (u < 0.34) { m.position.x = wx(b.x) + Math.sin(u * 90) * 0.06; m.traverse(o => o.material?.emissive && (o.material.emissiveIntensity = 1.2)); }
+    else { const k = (u - 0.34) / 0.66; m.scale.setScalar(1 - k * 0.25); m.rotation.z = Math.sin(u * 60) * 0.12;
+      m.traverse(o => o.material?.emissive && (o.material.emissiveIntensity = 0.6 - k * 0.5)); }
+  }, end() {
+    removeMesh(m);
+    const p = new THREE.Vector3(wx(b.x), wy(f, b.y), 0);
+    for (let i = 0; i < 16; i++) spawnPart(shardMat, geo.shard, p,
+      new THREE.Vector3(dir * rnd(1, 6), rnd(1, 7), rnd(-1, 6)), rnd(.6, 1.1), rnd(.6, 1.3));
+  } });
+}
+function fxShock(p, now) {
+  const m = new THREE.Mesh(geo.ring, new THREE.MeshBasicMaterial({ color: SPARK, transparent: true,
+    side: THREE.DoubleSide, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.copy(p); scene.add(m);
+  fxList.push({ t0: now, dur: .35, update(u) { m.scale.setScalar(0.6 + u * 2.4); m.material.opacity = 1 - u; },
+    end() { removeMesh(m); m.material.dispose(); } });
+  for (let i = 0; i < 10; i++) spawnPart(world.sparkMat, geo.shard, p,
+    new THREE.Vector3(rnd(-3, 3), rnd(3, 7), rnd(-1, 3)), .45, rnd(.3, .6));
+}
+// notes: the music box's scattered sounds, drawn as ♪ sprites
+const noteTexs = new Map();
+function noteTex(color) {
+  if (!noteTexs.has(color)) noteTexs.set(color, canvasTex(64, 64, (g, w, h) => {
+    g.font = '900 54px "M PLUS Rounded 1c", "Segoe UI Symbol", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 9; g.strokeStyle = '#fff'; g.lineJoin = 'round'; g.strokeText('♪', w / 2, h / 2 + 2);
+    g.fillStyle = '#' + new THREE.Color(color).getHexString(); g.fillText('♪', w / 2, h / 2 + 2);
+  }));
+  return noteTexs.get(color);
+}
+function noteSprite(color, size) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: noteTex(color), transparent: true, depthWrite: false }));
+  sp.scale.setScalar(size); return sp;
+}
+function fxNote(p, color, now, rise = 2.2) {   // a note floating up out of a broken block
+  const sp = noteSprite(color, 0.8); sp.position.copy(p); scene.add(sp);
+  sp.visible = false;
+  fxList.push({ t0: now, dur: 1.3, update(u) {
+    sp.visible = u >= 0;
+    sp.position.set(p.x + Math.sin(u * 9) * 0.25, p.y + 0.3 + u * rise, p.z + 0.3); sp.material.opacity = 1 - u * u; sp.scale.setScalar(0.8 + u * 0.3);
+  }, end() { removeMesh(sp); sp.material.dispose(); } });
+}
+function noteBurst(p, n) {   // notes bursting out of the music box
+  for (let i = 0; i < n; i++) {
+    const sp = noteSprite(TOYS[i % TOYS.length], rnd(0.6, 1.0)); sp.position.copy(p); scene.add(sp);
+    parts.push({ m: sp, v: new THREE.Vector3(rnd(-7, 7), rnd(6, 12), rnd(-3, 4)), life: rnd(1.6, 2.4), max: 2.4, size: rnd(0.6, 1.0),
+      av: new THREE.Vector3() });
+  }
+}
+function spawnPart(material, g, p, v, life, size) {
+  const m = new THREE.Mesh(g, material); m.position.copy(p); m.scale.setScalar(size); scene.add(m);
+  parts.push({ m, v, life, max: life, size, av: new THREE.Vector3(rnd(-9, 9), rnd(-9, 9), rnd(-9, 9)) });
+}
+function confetti(p, n) {
+  for (let i = 0; i < n; i++) spawnPart(world.confettiMats[i % world.confettiMats.length], geo.confetti, p,
+    new THREE.Vector3(rnd(-5, 5), rnd(5, 12), rnd(-2, 5)), rnd(1.6, 2.6), rnd(.8, 1.4));
+}
+
+// ===========================================================================
+// Sound: a little tracker on the same 16th-note grid as the game tick
+// ===========================================================================
+let ac = null, master, musicBus, sfxBus, noise, nextStepN = 0;
+function initAudio() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  master = ac.createGain(); master.gain.value = save.mute ? 0 : 0.5; master.connect(ac.destination);
+  musicBus = ac.createGain(); musicBus.gain.value = 0.55; musicBus.connect(master);
+  sfxBus = ac.createGain(); sfxBus.gain.value = 0.8; sfxBus.connect(master);
+  noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  nextStepN = Math.ceil((clock() - T0) / STEP) + 1;
+  setInterval(schedule, 25);
+}
+const acAt = t => t - clock() + ac.currentTime;
+function tone(t, f0, f1, dur, type, gain, bus = musicBus) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  o.connect(g).connect(bus); o.start(t); o.stop(t + dur + .02);
+}
+function hiss(t, dur, freq, q, gain, type = 'bandpass', bus = musicBus) {
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noise; f.type = type; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  s.connect(f).connect(g).connect(bus); s.start(t, Math.random() * .5); s.stop(t + dur + .02);
+}
+const CHORDS = [[0, [0, 3, 7]], [-4, [0, 4, 7]], [3, [0, 4, 7]], [-2, [0, 4, 7]]];   // Am F C G
+const hz = semi => 110 * Math.pow(2, semi / 12);
+function schedule() {
+  const now = clock();
+  if (T0 + nextStepN * STEP < now - 0.1) nextStepN = Math.ceil((now - T0) / STEP);
+  while (T0 + nextStepN * STEP < now + 0.12) { playStep(nextStepN, acAt(T0 + nextStepN * STEP)); nextStepN++; }
+}
+function playStep(k, t) {
+  if (t < ac.currentTime) return;
+  const s = k % 16, [root, ch] = CHORDS[Math.floor(k / 16) % 4];
+  if (G.state === 'intro') {
+    // story: music box -> it winds down -> silence -> only the ball's beat -> the band
+    const it = T0 + k * STEP - G.stateT;
+    if (it < IN_GUST) {
+      if (s % 2 === 0) { const n = ch[(s / 2) % 3] + (s % 8 >= 4 ? 12 : 0); tone(t, hz(root + 36 + n), hz(root + 36 + n), .7, 'sine', .08); }
+      if (s % 8 === 0) tone(t, hz(root + 24 + ch[0]), hz(root + 24 + ch[0]), .9, 'triangle', .05);
+      return;
+    }
+    if (it < IN_BURST) {
+      if (s % 4 === 0) { const fall = 1 - (it - IN_GUST) * 0.1, g = .08 * (IN_BURST - it) / 1.8;
+        tone(t, hz(root + 36 + ch[s / 4 % 3]) * fall, hz(root + 36 + ch[s / 4 % 3]) * fall * 0.97, 1.1, 'sine', g); }
+      return;
+    }
+    if (it < IN_WAKE) return;
+    if (it < IN_BAND) { if (s % 4 === 0) tone(t, 150, 42, .16, 'sine', .9); if (it > IN_WAKE + 1.6 && s % 4 === 2) hiss(t, .05, 8000, 1, .1, 'highpass'); return; }
+  }
+  if (G.state === 'ending') {
+    // the ball's beat alone until the spring is wound, then the band plus the music box
+    const et = T0 + k * STEP - G.stateT;
+    if (et < END_WOUND) { if (s % 4 === 0) tone(t, 150, 42, .16, 'sine', .9); return; }
+    if (s % 2 === 0) { const n = ch[(s / 2) % 3] + (s % 8 >= 4 ? 12 : 0); tone(t, hz(root + 36 + n), hz(root + 36 + n), .6, 'sine', .05); }
+  }
+  const lvl = G.state === 'intro' ? 1 : G.state === 'title' ? 0 : G.state === 'ending' ? 3 : 1 + Math.floor((Math.max(1, G.stage) - 1) / 4);
+  if (s % 4 === 0) tone(t, 150, 42, .16, 'sine', .9);
+  if (s % 2 === 0) tone(t, hz(root - 12 + (s % 4 === 2 ? 12 : 0)), hz(root - 12 + (s % 4 === 2 ? 12 : 0)), .09, 'square', .11);
+  if (lvl >= 1) {
+    if (s === 4 || s === 12) hiss(t, .14, 1800, .8, .35);
+    if (s % 4 === 2) hiss(t, .05, 8000, 1, .12, 'highpass');
+  }
+  if (lvl >= 2 && s % 2 === 1) hiss(t, .025, 9000, 1, .06, 'highpass');
+  if (lvl >= 2 || G.state === 'clear') {
+    const n = ch[s % 3] + (s % 6 >= 3 ? 12 : 0);
+    tone(t, hz(root + 24 + n), hz(root + 24 + n), .07, 'square', .035);
+  }
+  if (lvl >= 3 && (s === 0 || s === 6 || s === 10)) {
+    const n = ch[(s / 2 | 0) % 3] + 12;
+    tone(t, hz(root + 24 + n), hz(root + 24 + n), .28, 'triangle', .09);
+  }
+}
+const sfx = {
+  crouch() { if (!ac) return; tone(ac.currentTime, 260, 150, .07, 'triangle', .08, sfxBus); },
+  jump() {   // "poyoon": a springy rise with a wobbling tail
+    if (!ac) return; const t = ac.currentTime;
+    const o = ac.createOscillator(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(560, t + 0.1);
+    o.frequency.exponentialRampToValueAtTime(400, t + 0.5);
+    lfo.frequency.setValueAtTime(16, t); lfo.frequency.linearRampToValueAtTime(9, t + 0.5);
+    lg.gain.setValueAtTime(0, t + 0.08); lg.gain.linearRampToValueAtTime(60, t + 0.14); lg.gain.exponentialRampToValueAtTime(2, t + 0.55);
+    lfo.connect(lg).connect(o.frequency);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.55);
+    o.connect(g).connect(sfxBus); o.start(t); lfo.start(t); o.stop(t + 0.6); lfo.stop(t + 0.6);
+    tone(t, 90, 60, .08, 'sine', .25, sfxBus);
+  },
+  brk(d = 0) { if (!ac) return; const t = ac.currentTime;   // d: extra wait before the shatter
+    tone(t, 2400, 2400, .03, 'square', .07, sfxBus); tone(t + STEP, 2400, 2400, .03, 'square', .07, sfxBus);
+    // the shatter: a crash of noise falling in pitch, a low thump and scattering debris
+    const c = t + STEP * 2 + d, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noise; f.type = 'bandpass'; f.Q.value = 0.7; f.frequency.setValueAtTime(3500, c); f.frequency.exponentialRampToValueAtTime(300, c + 0.35);
+    g.gain.setValueAtTime(0.9, c); g.gain.exponentialRampToValueAtTime(0.001, c + 0.4);
+    s.connect(f).connect(g).connect(sfxBus); s.start(c, Math.random() * .4); s.stop(c + 0.42);
+    tone(c, 150, 38, .22, 'sine', .6, sfxBus); tone(c, 420, 60, .18, 'square', .08, sfxBus);
+    for (let i = 0; i < 6; i++) hiss(c + 0.06 + Math.random() * 0.3, 0.03, 2500 + Math.random() * 4000, 3, 0.18, 'bandpass', sfxBus);
+  },
+  push() { if (!ac) return; const t = ac.currentTime;
+    tone(t, 160, 620, .16, 'square', .1, sfxBus); tone(t + .05, 320, 900, .14, 'triangle', .1, sfxBus); },
+  bonk() { if (!ac) return; tone(ac.currentTime, 140, 90, .06, 'square', .06, sfxBus); },
+  clear() { if (!ac) return; const t = ac.currentTime;
+    [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => tone(t + i * .075, hz(n + 27), hz(n + 27), .18, 'square', .07, sfxBus)); },
+  wind() { if (!ac) return; const t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = noise; src.loop = true; f.type = 'bandpass'; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(1500, t + 0.7); f.frequency.exponentialRampToValueAtTime(250, t + 2.4);
+    g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.7, t + 0.4); g.gain.exponentialRampToValueAtTime(0.001, t + 2.5);
+    src.connect(f).connect(g).connect(sfxBus); src.start(t); src.stop(t + 2.6); },
+  note(delay = 0, step = -1) {   // a freed note: a bell in the current chord (or step up a scale)
+    if (!ac) return; const t = ac.currentTime + delay, [root, ch] = CHORDS[Math.floor((clock() - T0) / STEP / 16) % 4];
+    const n = step >= 0 ? [0, 2, 4, 5, 7, 9, 11, 12][step % 8] + 3 : ch[Math.floor(Math.random() * 3)] + 12 * Math.floor(Math.random() * 2);
+    const f = step >= 0 ? hz(n + 36) : hz(root + 36 + n);
+    tone(t, f, f, .5, 'sine', .1, sfxBus); tone(t, f * 2, f * 2, .25, 'sine', .03, sfxBus); },
+  giveup() { if (!ac) return; tone(ac.currentTime, 700, 60, .6, 'sawtooth', .07, sfxBus); },
+};
+function setMute(m) { save.mute = m; persist(); if (master) master.gain.value = m ? 0 : 0.5; }
+
+// ===========================================================================
+// UI
+// ===========================================================================
+const $ = id => document.getElementById(id);
+function show(id, on) { $(id).classList.toggle('show', on); }
+let bannerTimer = 0;
+function banner(text, small, secs) {
+  const b = $('banner'); b.innerHTML = text + (small ? `<small>${small}</small>` : '');
+  b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+  clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove('show'), secs * 1000);
+}
+function logoSpans(el, text) { el.innerHTML = [...text].map(c => `<span>${c === ' ' ? '&nbsp;' : c}</span>`).join(''); }
+logoSpans($('tLogo'), 'DANCING BALL'); logoSpans($('eLogo'), 'DANCING BALL'); logoSpans($('logo'), 'DANCING  BALL');
+const LOGO_COLS = ['#2f7bff', '#f2453d', '#9b5cff', '#2fbf62', '#18bdbd', '#ff9d00', '#ff5fa8'];   // toy colours, none too pale
+function colorLogos(beat) {   // line 410: the title cycles through the 7 colours
+  for (const id of ['tLogo', 'eLogo', 'logo']) [...$(id).children].forEach((s, i) => s.style.color = LOGO_COLS[(beat + i) % 7]);
+}
+function refreshHUD() {
+  $('hStep').textContent = hudName(G.stage); $('hBricks').textContent = G.S;
+  let h = '';
+  for (let r = 0; r <= NF; r++) h += `<div class="fl ${r === G.stage ? 'now' : save.cleared[r] ? 'done' : ''}">${floorName(r)}</div>`;
+  $('meter').innerHTML = h + '<div class="top">🏁</div>';
+}
+let selStage = 0;
+function buildTitle() {
+  selStage = save.tutorialDone ? Math.min(Math.max(0, save.stage), save.best) : 0;
+  const ss = $('stageSel'); ss.innerHTML = '';
+  for (let r = 0; r <= NF; r++) {
+    const b = document.createElement('button'); b.textContent = r === 0 ? 'TUTORIAL' : r;
+    if (r === 0) b.classList.add('tutb');
+    b.disabled = r > save.best; if (save.cleared[r]) b.classList.add('done');
+    b.onclick = () => { selStage = r; save.stage = r; persist(); markSel(); refreshFloors(); };
+    ss.appendChild(b);
+  }
+  markSel();
+  $('saveInfo').textContent = L('自動セーブあり', 'Auto-save on');
+}
+function markSel() {
+  [...$('stageSel').children].forEach((b, r) => b.classList.toggle('sel', r === selStage));
+  $('btnGo').textContent = selStage === 0 ? '▶ START  TUTORIAL' : `▶ START  STEP ${selStage}`;
+}
+function applyLang() {
+  document.documentElement.lang = save.lang;
+  for (const el of document.querySelectorAll('[data-en]')) {
+    if (el.dataset.ja === undefined) el.dataset.ja = el.innerHTML;
+    el.innerHTML = save.lang === 'en' ? el.dataset.en : el.dataset.ja;
+  }
+  $('langBtn').textContent = save.lang === 'en' ? '日本語' : 'ENGLISH';
+  buildTitle();
+  if (G.stage === 0 && G.state !== 'title') { tutKey = ''; refreshTut(); }
+  // story captions on screen switch language in place; the scene keeps playing
+  if (G.state === 'intro' && G.introLine >= 0) $('storyTxt').textContent = L(INTRO[G.introLine].ja, INTRO[G.introLine].en);
+  if (G.state === 'ending' && G.endLine < 2) G.endLine = -1;
+}
+$('langBtn').onclick = e => {
+  save.lang = save.lang === 'en' ? 'ja' : 'en'; persist(); applyLang();
+  e.currentTarget.blur();   // keep Space for jumping, not for pressing this button again
+};
+$('btnGo').onclick = () => { initAudio(); startGame(selStage); };
+// a click skips the intro, except on the language button
+addEventListener('pointerdown', e => { if (G.state === 'intro' && !e.target.closest('#langBtn')) endIntro(); });
+$('btnEnd').onclick = () => toTitle();
+$('btnReset').onclick = () => {
+  if (!confirm(L('到達階・クリア記録をリセットしますか？', 'Reset your best floor and cleared stages?'))) return;
+  const mu = save.mute, lg = save.lang; save = defaults(); save.mute = mu; save.lang = lg; persist();
+  G.stage = 0; buildTitle(); for (const fl of world.floors) if (fl.plate) fl.plate.userData.kind = null; refreshFloors();
+};
+
+addEventListener('keydown', e => {
+  if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  initAudio();
+  held.add(e.code); latched.add(e.code);
+  if (e.repeat) return;
+  if (e.code === 'KeyM') setMute(!save.mute);
+  if (G.state === 'intro') { if (['Enter', 'NumpadEnter', 'Space', 'Escape'].includes(e.code)) endIntro(); return; }
+  if (G.state === 'title' && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) startGame(selStage);
+  else if (G.state === 'ending' && (e.code === 'Enter' || e.code === 'NumpadEnter')) toTitle();
+  else if (G.state === 'play' && e.code === 'KeyG') giveUp(clock());
+  else if (e.code === 'Escape' && G.state !== 'title') toTitle();
+});
+addEventListener('keyup', e => held.delete(e.code));
+addEventListener('blur', () => held.clear());
+if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touchdev');
+for (const b of document.querySelectorAll('#touch button')) {
+  const k = b.dataset.k;
+  const on = e => { e.preventDefault(); initAudio(); held.add(k); latched.add(k); b.classList.add('on'); };
+  const off = e => { e.preventDefault(); held.delete(k); b.classList.remove('on'); };
+  b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off);
+  b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
+}
+
+function onResize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', onResize);
+
+// ===========================================================================
+// Frame loop
+// ===========================================================================
+let last = clock();
+// stage-clear climb: a full lap round the tower (ellipse clears the corner pillars)
+const CLIMB_BEATS = 8, CLIMB_HOPS = 8, ORBIT_RX = 7.4, ORBIT_RZ = 2.6, ORBIT_RB = 7.8;   // RB: behind the round back
+const TOWER_R = 6.6;   // radius of the half-cylinder back of the tower
+// summit-local spot beside the music box's key, where the keeper (and finally the ball) winds it
+const KEY_SPOT = new THREE.Vector3(0.38, 0, -1.3), KEEPER_REST = new THREE.Vector3(1.55, 0, -1.9);
+const climbAngle = u => Math.PI * 2 * smooth(u);
+function climbPos(target, u) {   // the ball's base position along the climb; returns the phase within the hop
+  const k = Math.min(CLIMB_HOPS - 1, Math.floor(u * CLIMB_HOPS)), v = u * CLIMB_HOPS - k;
+  const a = climbAngle(u), out = smooth(clamp01(Math.min(u, 1 - u) / 0.12));
+  target.lerpVectors(G.from, G.to, (k + smooth(v)) / CLIMB_HOPS);
+  target.x = lerp(target.x, ORBIT_RX * Math.sin(a), out); target.z = lerp(target.z, (Math.cos(a) >= 0 ? ORBIT_RZ : ORBIT_RB) * Math.cos(a), out);
+  return v;
+}
+// a staircase of note steps, one under each hop of the climb
+function buildStairs(color) {
+  clearStairs();
+  for (let k = 0; k < CLIMB_HOPS - 1; k++) {
+    const p = new THREE.Vector3(); climbPos(p, (k + 1) / CLIMB_HOPS);
+    const m = new THREE.Mesh(geo.rbox, brickMat(color)); m.scale.set(1.2, 0.2, 1.2);
+    m.position.set(p.x, p.y - R_BALL - 0.1, p.z); m.castShadow = true; m.visible = false; scene.add(m);
+    const n = noteSprite(color, 0.7); n.position.set(p.x, p.y + 0.15, p.z); n.visible = false; scene.add(n);
+    G.stairs.push({ m, n, k });
+  }
+}
+function clearStairs() { for (const st of G.stairs || []) { removeMesh(st.m); removeMesh(st.n); } G.stairs = []; G.lastHop = -1; }
+const tmpF = new THREE.Vector3();
+const tmpV = new THREE.Vector3(), camGoal = new THREE.Vector3(), camPos = new THREE.Vector3();
+function fitDist(hh, ww) {
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  return Math.max(hh / 2 / t, ww / 2 / t / camera.aspect);
+}
+const TAU = Math.PI * 2;
+
+// the music box, its key, the keeper and the opening's gust
+function updateRoof(now, dt) {
+  const W = world, it = now - G.stateT, intro = G.state === 'intro', end = G.state === 'ending';
+  const sp = end ? clamp01((it - END_WOUND) * 2) : G.state === 'title' && save.allClear ? 1
+    : intro ? (it < IN_GUST ? 1 : clamp01((IN_BURST - it) / (IN_BURST - IN_GUST))) : 0;
+  W.musicBox.cyl.rotation.x -= sp * dt * 2.2; W.musicBox.dancer.rotation.y += sp * dt * 3.5;
+  const winding = (intro && it < IN_GUST) || (end && it > END_WIND && it < END_WOUND);
+  if (winding) W.musicBox.key.rotation.x -= dt * 4;
+  // keeper
+  const K = W.keeper, g = K.g;
+  g.visible = intro ? it < IN_SINK : end ? it > END_KEEPER : G.state === 'title' && save.allClear;
+  if (g.visible) {
+    g.scale.setScalar(1); g.rotation.set(0, 0, 0); K.armL.rotation.set(0, 0, 0.15); K.armR.rotation.set(0, 0, -0.15);
+    K.wkey.rotation.z += dt * 3;
+    if (intro && it < IN_GUST + 0.2) {          // winding the box
+      g.position.copy(KEY_SPOT); g.rotation.y = -Math.PI / 2;
+      K.armL.rotation.x = K.armR.rotation.x = -1.35 + Math.sin(now * 8) * 0.35;
+      g.position.y = Math.abs(Math.sin(now * 8)) * 0.03;
+    } else if (intro) {                          // blown away by the gust
+      const u = it - IN_GUST - 0.2;
+      // tumbles off to the right and up, shrinking into the distance
+      g.position.set(KEY_SPOT.x + u * 2.6 + u * u * 2.4, 0.3 + u * 1.8 + u * u * 1.2, KEY_SPOT.z + u * 1.4);
+      g.rotation.set(u * 3, -Math.PI / 2 + u * 2, u * 4.5); g.scale.setScalar(Math.max(0.05, 1 - u / 3.4));
+      K.armL.rotation.z = 2.6; K.armR.rotation.z = -2.6;
+    } else if (end && it < END_KEEPER + 2.2) {   // floating home, arms out
+      const u = smooth(clamp01((it - END_KEEPER) / 2.2));
+      g.position.set(lerp(16, KEEPER_REST.x, u), lerp(9, 0, u) + Math.sin(Math.PI * u) * 1.5, lerp(6, KEEPER_REST.z, u));
+      g.rotation.z = (1 - u) * 4; K.armL.rotation.z = 2.2; K.armR.rotation.z = -2.2;
+    } else {                                     // back home, waving
+      g.position.copy(KEEPER_REST); K.armR.rotation.z = -2.5 + Math.sin(now * 9) * 0.45;
+    }
+  }
+  // gust streaks blowing across the roof
+  const gustOn = intro && it > IN_GUST - 0.2 && it < IN_GUST + 2.4, top = W.summit.position.y;
+  W.gusts.forEach((m, i) => {
+    m.visible = gustOn; if (!gustOn) return;
+    const x = -14 + ((it * 26 + i * 4.3) % 28);
+    m.position.set(x, top + 0.4 + (i % 7) * 0.55 + Math.sin(it * 6 + i) * 0.15, -3.5 + (i % 5) * 1.6);
+    m.material.opacity = 0.7 * Math.min(1, (IN_GUST + 2.4 - it) / 0.6);
+  });
+  if (intro && it > IN_GUST && it < IN_GUST + 2) W.flag.rotation.y = Math.sin(now * 25) * 0.6;
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  const now = clock(), dt = Math.min(0.05, now - last); last = now;
+  const bp = (now - T0) / BEAT, beat = Math.floor(bp), ph = bp - beat;
+  if (frame.beat !== beat) { frame.beat = beat; colorLogos(beat); }
+
+  // ---- logic
+  if (G.state === 'play') {
+    while (now >= G.nextTick) {
+      tick(G.nextTick); G.nextTick += STEP;
+      if (G.state !== 'play') break;
+      if (now - G.nextTick > 0.5) G.nextTick = now;
+    }
+  } else if (G.state === 'troom' && now - G.stateT > 1.8) {
+    G.state = 'play'; G.room++; loadStage(0); G.nextTick = T0 + Math.ceil((now - T0) / STEP) * STEP; G.tickT = now;
+  } else if (G.state === 'ready' && G.readyBanner && now - G.stateT > READY_PUMP[1]) {
+    banner(...G.readyBanner, 1.4); G.readyBanner = null;
+  } else if (G.state === 'ready' && now - G.stateT > READY_T) {
+    G.state = 'play'; latched.clear(); G.nextTick = T0 + Math.ceil((now - T0) / STEP) * STEP; G.tickT = now;
+  } else if (G.state === 'intro') {
+    updateIntro(now, dt);
+  } else if (G.state === 'ending') {
+    updateEnding(now);
+  } else if (G.state === 'giveup' && now - G.stateT > 1.1) {
+    G.state = 'play'; loadStage(G.stage); G.nextTick = T0 + Math.ceil((now - T0) / STEP) * STEP; G.tickT = now;
+  }
+
+  // ---- ball pose. P collects the targets for body scale, offsets, arms and eyes.
+  const W = world, f = G.stage;
+  const pos = tmpV;
+const P = { s: [1, 1, 1], ox: 0, oy: 0, aL: 0.35, aR: 0.35, fL: 0, fR: 0, eye: 1, face: 0, spin: false, dance: 0, move: null, eyeX: 0, tilt: 0 };
+  let airborne = false, hopPhase = -1;
+  if (G.state === 'ready') {
+    pos.set(wx(G.X), wy(f, G.Y), 0);
+    const t = now - G.stateT, [p0, p1] = READY_PUMP;
+    if (t < p0) {                       // gather: a little crouch
+      const u = smooth(t / p0); P.s = [1 + 0.15 * u, 1 - 0.22 * u, 1 + 0.15 * u]; P.aL = P.aR = 0.3; P.eye = 0.7;
+    } else if (t < p1) {                // fist pump: both fists punch up twice, small hops
+      const u = (t - p0) / (p1 - p0), pump = Math.abs(Math.sin(u * Math.PI * 2));
+      const alt = Math.abs(Math.sin(u * Math.PI * 2 + 0.6));
+      P.aR = 2.3 + 0.6 * pump; P.aL = 2.3 + 0.6 * alt; P.fR = P.fL = -0.3; P.oy = 0.16 * pump;
+      P.s = [1 - 0.06 * pump, 1 + 0.1 * pump, 1 - 0.06 * pump]; P.eye = 0.45; P.tilt = -0.12;
+    } else P.dance = 1;
+  } else if (G.state === 'play' || G.state === 'giveup' || G.state === 'troom') {
+    const a = clamp01((now - G.tickT) / STEP);
+    pos.set(wx(lerp(G.prevX, G.X, a)), wy(f, lerp(G.prevY, G.Y, a)), 0);
+    airborne = G.air; P.dance = 1;
+    if (now - G.moveT < 0.25) P.face = G.dir * 0.55;
+  } else if (G.state === 'clear') {
+    const t = (now - G.stateT) / BEAT;
+    // the note steps pop into place one after another before the climb
+    for (const st of G.stairs) { const sc = clamp01((t - 0.4 - st.k * 0.18) * 5); st.m.visible = sc > 0; st.n.visible = sc > 0 && st.k >= G.lastHop; st.m.scale.set(1.2 * sc, 0.2 * sc, 1.2 * sc); }
+    if (t < 2) { pos.copy(G.from); P.dance = 1.8; P.move = t < 1 ? 'step' : 'freeze'; }
+    else {
+      // climb: one lap around the outside of the tower in CLIMB_HOPS hops, the
+      // camera circling with the ball so it stays in front of the lens
+      const u = clamp01((t - 2) / CLIMB_BEATS), v = climbPos(pos, u), k = Math.min(CLIMB_HOPS - 1, Math.floor(u * CLIMB_HOPS));
+      pos.y += Math.sin(Math.PI * v) * 1.4;
+      hopPhase = v;
+      // landing on a note step plays it: the staircase is a rising scale
+      if (k !== G.lastHop) { if (k > 0) { const st = G.stairs[k - 1]; if (st) { st.n.visible = false; fxNote(st.n.position, brickColor(G.stage), now, 1.4); } sfx.note(0, k - 1); } G.lastHop = k; }
+      if (u >= 1) {
+        clearStairs();
+        if (G.stage < NF) { loadStage(G.stage + 1); G.tickT = now; startReady(now); }
+        else startEnding(now);
+      }
+    }
+  } else if (G.state === 'ending') {
+    const et = now - G.stateT; pos.copy(G.to);
+    if (et < END_WIND) P.dance = 1;
+    else if (et < END_WOUND) {   // winding the key: both arms cranking round
+      const c = now * 9; P.aL = 1.7 + Math.sin(c) * 0.5; P.aR = 1.7 - Math.sin(c) * 0.5; P.fL = P.fR = Math.cos(c) * 0.6;
+      P.s = [1.05, 0.95 + 0.04 * Math.sin(c * 2), 1.05]; P.face = -0.9; P.eye = 0.6;
+    } else {
+      P.dance = 1.8; P.move = ['toprock', 'wave', 'iso', 'freeze'][Math.floor(beat / 4) % 4];
+      if (beat !== frame.fw) { frame.fw = beat; if (beat % 2 === 0) confetti(new THREE.Vector3(rnd(-5, 5), (NF + 1) * FLOOR_H + rnd(4, 9), rnd(-2, 2)), 26); }
+    }
+  } else if (G.state === 'intro') {   // asleep in B1, then wakes up keeping the beat
+    const t = now - G.stateT; pos.set(wx(1), wy(0, 21), 0);
+    if (t < IN_WAKE) {
+      const br = Math.sin(now * 2.2);
+      P.s = [1.12 + 0.03 * br, 0.84 - 0.03 * br, 1.12 + 0.03 * br]; P.oy = -0.07; P.eye = 0.04; P.aL = P.aR = 0.1;
+    } else if (t < IN_WAKE + 0.9) { P.s = [0.9, 1.16, 0.9]; P.aL = P.aR = 2.7; P.eye = 1; }   // a big stretch
+    else P.dance = t < IN_BAND ? 0.8 : 1.8;
+  } else {   // title: dance at the start of the chosen floor
+    pos.set(wx(1), wy(save.stage, 21), 0); P.dance = 1.3;
+  }
+
+  const fx = G.fx; let fu = -1;
+  if (fx) { fu = (now - fx.t0) / fx.dur; if (fu >= 1) { G.fx = null; fu = -1; } }
+  const sinb = Math.sin(now * 30);
+  if (G.state === 'troom') P.move = 'freeze';
+  if (G.state === 'giveup') {
+    P.s = [1.25, 0.55, 1.25]; P.aL = P.aR = 0.05; P.fL = P.fR = 0.3; P.eye = 0.15; P.dance = 0;
+  } else if (fu >= 0 && fx.kind === 'break') {
+    // drill: wide and spinning with arms out like a blade, lunging at the brick
+    P.ox = fx.dir * 0.32 * Math.sin(Math.PI * fu); P.s = [1.45, 0.66, 1.45];
+    P.spin = true; P.aL = P.aR = Math.PI / 2; P.dance = 0;
+  } else if (fu >= 0 && fx.kind === 'push') {
+    // uppercut: tall, both fists thrust straight up
+    const s = Math.sin(Math.PI * Math.min(1, fu * 1.4));
+    P.s = [1 - 0.3 * s, 1 + 0.55 * s, 1 - 0.3 * s]; P.oy = 0.28 * s; P.aL = P.aR = Math.PI - 0.1; P.eye = 0.35; P.dance = 0;
+  } else if (fu >= 0 && fx.kind === 'bonk') {
+    const s = Math.sin(Math.PI * fu); P.s = [1.15, 1 - .2 * s, 1.15]; P.oy = 0.06 * s;
+    P.aL = 2.2 + sinb * .4; P.aR = 2.2 - sinb * .4; P.eye = 0.3; P.dance = 0;
+  } else if (G.state === 'play' && G.charge) {
+    // wind-up: sink down on the beat, arms swung back, eyes narrowed
+    const u = smooth(clamp01((now - G.chargeT) / STEP));
+    P.s = [1 + 0.24 * u, 1 - 0.4 * u, 1 + 0.24 * u]; P.aL = P.aR = 0.75; P.fL = P.fR = -1.1 * u; P.eye = 1 - 0.55 * u; P.dance = 0;
+  } else if (airborne) {
+    const t = now - G.jumpT;
+    if (t < 0.13 && G.state === 'play') {   // take-off: stretched tall, arms flung up
+      P.s = [0.8, 1.32, 0.8]; P.aL = P.aR = 2.9; P.dance = 0;
+    } else { P.spin = true; P.s = [1.38, 0.68, 1.38]; P.aL = P.aR = Math.PI / 2; P.dance = 0; }
+  } else if (hopPhase >= 0) {
+    P.dance = 0;
+    if (hopPhase < 0.1) { P.s = [1.2, 0.7, 1.2]; P.aL = P.aR = 0.7; P.fL = P.fR = -0.9; }
+    else { P.spin = true; P.s = [1.35, 0.7, 1.35]; P.aL = P.aR = Math.PI / 2; }
+  }
+
+  if (P.dance > 0) {
+    // Street-dance basics, a new one each bar: down rhythm, arm wave, up rhythm,
+    // isolation, side step (toprock); celebrations end in a freeze.
+    const hop = Math.sin(Math.PI * ph), hit = Math.exp(-ph * 9), d = Math.min(P.dance, 1.4), bb = beat % 4, odd = beat % 2 ? 1 : -1;
+    const mv = P.move || ['down', 'wave', 'up', 'iso', 'toprock'][Math.floor(beat / 4) % 5];
+    let sy = 1;
+    if (mv === 'down') {          // sink on the beat, bounce up between
+      P.oy += 0.16 * d * hop; sy = 1 - 0.24 * d * hit + 0.07 * d * hop;
+      const pump = 0.5 + 0.5 * hop; P.aL = odd > 0 ? 2.4 * pump + 0.3 : 0.45; P.aR = odd > 0 ? 0.45 : 2.4 * pump + 0.3;
+      P.tilt = odd * 0.2 * hop;
+    } else if (mv === 'up') {     // pop up on the beat, settle between
+      sy = 1 + 0.2 * d * hit - 0.1 * d * hop; P.oy += 0.22 * d * hit;
+      P.aL = P.aR = 0.5 + 1.8 * hit; P.fL = P.fR = 0.5;
+    } else if (mv === 'wave') {   // a wave rolling through both arms, body riding it
+      const t = bp * Math.PI; P.aL = Math.PI / 2 + 0.55 * Math.sin(t); P.aR = Math.PI / 2 + 0.55 * Math.sin(t - 1.8);
+      P.ox = 0.07 * Math.sin(t - 0.9); P.tilt = 0.12 * Math.sin(t - 0.9); sy = 1 - 0.1 * hit;
+    } else if (mv === 'iso') {    // isolation: the face snaps side to side, body stays put, hands on hips
+      P.eyeX = odd * 0.08 * (1 - Math.exp(-ph * 14)); P.ox = -odd * 0.03 * hit;
+      P.aL = P.aR = 0.55; P.fL = P.fR = -0.7; sy = 1 - 0.1 * hit;
+    } else if (mv === 'toprock' || mv === 'step') {   // step side to side, arms crossing
+      const side = bb < 2 ? -1 : 1; P.ox = side * 0.1 * smooth(clamp01(ph * 3)) * (bb % 2 ? 1 : 0.5);
+      P.tilt = -side * 0.18 * hop; P.oy += 0.08 * hop; sy = 1 - 0.18 * hit;
+      P.aL = 0.6 + 0.4 * hop; P.aR = 0.6 + 0.4 * hop; P.fL = odd * 0.8; P.fR = -odd * 0.8;
+    } else if (mv === 'freeze') { // hold a pose, one hand to the sky
+      sy = 0.92; P.tilt = 0.42; P.ox = -0.05; P.aL = 0.9; P.fL = 0.4; P.aR = 2.85; P.eye = 0.45; P.face = 0.35;
+    }
+    if (P.dance > 1.5 && mv === 'down') { P.aL = 2.5 + 0.4 * Math.sin(now * 12); P.aR = 2.5 - 0.4 * Math.sin(now * 12); }
+    P.s = [1 / Math.sqrt(sy), sy, 1 / Math.sqrt(sy)];
+    if (now - G.moveT < 0.25 && G.state === 'play') {   // walking: arms swing
+      const sw = (G.X % 2 ? 1 : -1) * 0.8; P.aL = P.aR = 0.3; P.fL = sw; P.fR = -sw; P.eyeX = 0;
+    }
+  }
+  W.squash.rotation.z = lerp(W.squash.rotation.z, P.tilt, 1 - Math.exp(-dt * 18));
+
+  // at the top of a jump, lift the ball a quarter of its size so it visibly meets the block it can break
+  const apexOn = G.state === 'play' && G.jumped && G.air && G.JP <= 1 && G.Y <= G.peakY + 1;
+  G.apex = lerp(G.apex, apexOn ? 1 : 0, 1 - Math.exp(-dt * 22)); P.oy += 0.29 * G.apex;   // head rises to 3/4 of the top brick
+  const kS = 1 - Math.exp(-dt * (P.spin ? 30 : 24));
+  W.scl.x = lerp(W.scl.x, P.s[0], kS); W.scl.y = lerp(W.scl.y, P.s[1], kS); W.scl.z = lerp(W.scl.z, P.s[2], kS);
+  W.squash.scale.copy(W.scl);
+  W.squash.position.set(P.ox, P.oy - (1 - W.scl.y) * R_BALL, 0);
+  if (P.spin) W.spinA += dt * 34;
+  else { const goal = Math.round((W.spinA - P.face) / TAU) * TAU + P.face; W.spinA = lerp(W.spinA, goal, 1 - Math.exp(-dt * 10)); }
+  W.spin.rotation.y = W.spinA;
+  const kA = 1 - Math.exp(-dt * 22);
+  for (const arm of W.arms) {
+    const a = arm.s < 0 ? P.aL : P.aR, fw = arm.s < 0 ? P.fL : P.fR;
+    arm.a = lerp(arm.a, a, kA); arm.f = lerp(arm.f, fw, kA);
+    arm.pv.rotation.set(-arm.f, 0, arm.s * arm.a);
+  }
+  const blink = (now % 3.3) < 0.1 ? 0.1 : 1;
+  W.eyeS = lerp(W.eyeS, Math.min(P.eye, blink), 1 - Math.exp(-dt * 30));
+  W.eyes.children.forEach(e => e.scale.y = W.eyeS);
+  W.eyes.position.x = lerp(W.eyes.position.x, P.eyeX, 1 - Math.exp(-dt * 30));
+  W.pupils.forEach(p => p.position.x = lerp(p.position.x, (P.face ? Math.sign(P.face) : 0) * 0.035, kA));
+  W.ringMat.opacity = lerp(W.ringMat.opacity, P.spin ? 0.6 : 0, 1 - Math.exp(-dt * 25));
+  W.streaks.visible = W.ringMat.opacity > 0.02;
+  W.ball.position.copy(pos);
+
+  // ---- bricks
+  for (const b of G.bricks.values()) {
+    if (b.anim) {
+      const u = clamp01((now - b.anim.t0) / (STEP * 2.6));
+      b.ry = lerp(b.anim.from, b.anim.to, easeOutBack(u)); if (u >= 1) b.anim = null;
+    } else b.ry = b.y;
+    b.mesh.position.set(wx(b.x), wy(f, b.ry), 0);
+    const bu = clamp01((now - b.born) / 0.35);
+    b.mesh.scale.setScalar(Math.max(0.001, easeOutBack(bu)));
+  }
+  // glow on any brick a sideways press would break from here, while in the air
+  [-1, 1].forEach((side, k) => {
+    const b = G.state === 'play' && G.air && !G.busy ? sideTarget(side) : null, h = W.hls[k];
+    h.material.opacity = lerp(h.material.opacity, b ? 0.75 + 0.25 * Math.sin(now * 16) : 0, 1 - Math.exp(-dt * 25));
+    if (b) h.position.copy(b.mesh.position);
+    h.visible = h.material.opacity > 0.02;
+  });
+  for (let i = fxList.length - 1; i >= 0; i--) {
+    const e = fxList[i], u = (now - e.t0) / e.dur;
+    if (u >= 1) { e.end?.(); fxList.splice(i, 1); } else e.update(u);
+  }
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.life -= dt;
+    if (p.life <= 0) { removeMesh(p.m); parts.splice(i, 1); continue; }
+    p.v.y -= 16 * dt; p.m.position.addScaledVector(p.v, dt);
+    p.m.rotation.x += p.av.x * dt; p.m.rotation.y += p.av.y * dt; p.m.rotation.z += p.av.z * dt;
+    p.m.scale.setScalar(p.size * Math.min(1, p.life / (p.max * 0.4)));
+  }
+
+  // ---- scenery that dances with the beat
+  W.flag.rotation.y = Math.sin(now * 3) * 0.25;
+  for (const c of W.decos) { c.position.x += c.userData.v * dt; if (Math.abs(c.position.x) > 40) c.userData.v *= -1; }
+
+  // ---- camera
+  let yaw = 0.24 + 0.06 * Math.sin(now * 0.35), dist, lift = 2.2;
+  if (G.state === 'title') {
+    yaw = now * 0.12; const ty = wy(save.stage, 12) + Math.sin(now * 0.2) * 5;
+    camGoal.set(0, ty, 0); dist = fitDist(24, 28); lift = 4;
+  } else if (G.state === 'ending') {
+    const et = now - G.stateT, mb = W.musicBoxPos, b = smooth(clamp01((et - END_WOUND) / 2));
+    yaw = 0.3 + Math.min(et, END_WOUND) * 0.05 + Math.max(0, et - END_WOUND) * 0.3 * b;
+    camGoal.set(lerp(mb.x + 1, 0, b), lerp(mb.y + 0.6, (NF + 1) * FLOOR_H + 3, b), lerp(mb.z, 0, b));
+    dist = lerp(8.5, fitDist(14, 18), b); lift = lerp(3.8, 3, b);
+  } else if (G.state === 'intro') {
+    const t = now - G.stateT, mb = W.musicBoxPos;
+    const T = IN_SINK, d0 = 9.4 - T * 0.12, y0 = 0.12 + T * 0.04;
+    if (t < T) { camGoal.set(mb.x + 0.9, mb.y + 0.6, mb.z); dist = 9.4 - t * 0.12; yaw = 0.12 + t * 0.04; lift = 3.2; }
+    else {
+      // pull back to a whole-floor view first, then sink down the tower to B1
+      const u = smooth(clamp01((t - T - 0.6) / 3.6)), b = smooth(clamp01((t - T) / 1.0));
+      camGoal.set(lerp(mb.x + 0.9, 0.6, b), lerp(mb.y + 0.6, wy(0, 12) + 0.2, u), lerp(mb.z, 0, b));
+      dist = lerp(d0, fitDist(16.5, 19), b); yaw = lerp(y0, 0.24, b); lift = lerp(3.2, 1.6, b);
+    }
+    world.camT.copy(camGoal);
+  } else if (G.state === 'clear') {
+    const u = clamp01(((now - G.stateT) / BEAT - 2) / CLIMB_BEATS);
+    yaw += climbAngle(u);
+    camGoal.set(0, Math.max(pos.y, wy(f, 12)) - 1, 0); dist = fitDist(16.5, 19) + 2 * Math.sin(Math.PI * u); lift = 1.6 + 1.5 * Math.sin(Math.PI * u);
+  } else { camGoal.set(0.6, wy(f, 12) + 0.2, 0); dist = fitDist(16.5, 19); lift = 1.6; }
+  let snap = false, rate = G.state === 'title' ? 1.5 : 3;
+  if (G.state === 'ready') {                      // close on the ball, then pull back to the floor view
+    const t = now - G.stateT, k = t < READY_PUMP[1] ? 1 : 1 - smooth(clamp01((t - READY_PUMP[1]) / (READY_T - READY_PUMP[1])));
+    camGoal.lerp(tmpF.set(pos.x, pos.y + 0.3, 0), k); dist = lerp(dist, 5.2, k); lift = lerp(lift, 0.8, k); rate = 7;
+    if (t < READY_PUMP[1]) snap = true;   // cut straight to the ball, then ease out
+  }
+  if (G.focus) {                                  // break close-up: in fast, hold, out
+    const t = now - G.focus.t0;
+    if (t > 0.85) G.focus = null;
+    else {
+      const k = t < 0.08 ? smooth(t / 0.08) : t < 0.42 ? 1 : 1 - smooth((t - 0.42) / 0.43);
+      camGoal.lerp(G.focus.p, k * 0.9); dist = lerp(dist, 6.2, k); lift = lerp(lift, 0.7, k); snap = true;
+    }
+  }
+  if (snap) world.camT.copy(camGoal); else world.camT.lerp(camGoal, 1 - Math.exp(-dt * rate));
+  camPos.set(world.camT.x + Math.sin(yaw) * dist, world.camT.y + lift, Math.cos(yaw) * dist);
+  if (!frame.cam) frame.cam = camPos.clone();
+  // while orbiting, follow directly: a straight-line lerp would cut through the tower
+  if (G.state === 'clear' || G.state === 'intro' || snap) frame.cam.copy(camPos);
+  else frame.cam.lerp(camPos, 1 - Math.exp(-dt * (G.state === 'ready' ? 7 : 4)));
+  camera.position.copy(frame.cam); camera.lookAt(world.camT);
+  const under = camera.position.y < GROUND;
+  // on the title (and in the story) the grass is whole when seen from above
+  W.frontGround.visible = (G.state === 'title' || G.state === 'intro') && !under;
+  // the roof's music box: silent until the tower is cleared (and in the story's first scene)
+  updateRoof(now, dt);
+  if (under !== world.under) {
+    world.under = under;
+    scene.background.set(under ? 0x3b281a : 0x9fd8ff); scene.fog.color.set(under ? 0x3b281a : 0xc4e8ff);
+  }
+  if (W.sun) { W.sun.position.set(world.camT.x + 7, world.camT.y + 10, 12); W.sun.target.position.copy(world.camT); }
+
+  renderer.render(scene, camera);
+}
+
+buildWorld(); applyLang(); refreshHUD();
+document.fonts?.ready.then(() => { for (const fl of world.floors) if (fl.plate) fl.plate.userData.kind = null; refreshFloors(); });
+if (/[?&]debug/.test(location.search)) window.DB = { G, startIntro, canStillClear, loadStage, beginPlay, startClear, clock, world };
+frame();
 </script>
 </body>
 </html>
