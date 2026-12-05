@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DANCING BALL (PC-8001)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ccc;
+    font-family: system-ui, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  .crt { background: #000; padding: 18px 22px; border-radius: 14px; box-shadow: 0 0 0 10px #2a2a2a, 0 10px 40px #000; }
+  canvas { display: block; width: min(92vw, 128vh, 960px); aspect-ratio: 640 / 400;
+    image-rendering: pixelated; }
+  .help { font-size: 14px; line-height: 1.7; text-align: center; max-width: 900px; }
+  kbd { background: #333; border: 1px solid #555; border-bottom-width: 2px; border-radius: 4px;
+    padding: 0 6px; font-family: ui-monospace, Consolas, monospace; color: #eee; }
+  .credit { color: #888; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="crt"><canvas id="scr" width="640" height="400"></canvas></div>
+<div class="help">
+  <kbd>←</kbd>/<kbd>4</kbd> 左　<kbd>→</kbd>/<kbd>6</kbd> 右　<kbd>Space</kbd> ジャンプ
+  <kbd>Enter</kbd> パスワード入力　<kbd>G</kbd> ギブアップ<br>
+  <span class="credit">DANCING BALL by ENTAFLIP — PC-8001 N-BASIC（マイコンBASICマガジン 1987年9月号 掲載）からのブラウザ移植</span><br>
+  <a href="index.html" style="color:#8cf">← 3D版 DANCING BALL TOWER へ</a>
+</div>
+<script>
+'use strict';
+// ---------------------------------------------------------------------------
+// Timing. N-BASIC on a 4 MHz Z80 is slow; these numbers approximate the feel.
+const TICK_MS = 90;        // one pass of the main loop (lines 300-420)
+const FORLOOP_MS = 1.1;    // one iteration of an empty FOR ... NEXT
+const BEEPLOOP_MS = 3;     // one iteration of FOR ...:BEEP 1:BEEP 0:NEXT
+
+// ---------------------------------------------------------------------------
+// 40x25 text screen (stands in for PC-8001 text VRAM at &HF300)
+const W = 40, H = 25;
+const chr = new Uint8Array(W * H).fill(32);
+const atr = new Uint8Array(W * H).fill(7);
+let cx = 0, cy = 0, fg = 7;
+const PALETTE = ['#000', '#2040ff', '#ff3030', '#ff40ff', '#30ff30', '#30ffff', '#ffff30', '#fff'];
+
+function cls() { chr.fill(32); atr.fill(7); cx = cy = 0; }
+function locate(x, y) { cx = x; cy = y; }
+function color(c) { fg = c; }
+function scroll() {
+  chr.copyWithin(0, W); atr.copyWithin(0, W);
+  chr.fill(32, W * (H - 1)); atr.fill(7, W * (H - 1));
+}
+function lf() { cx = 0; if (++cy >= H) { cy = H - 1; scroll(); } }
+function print(s, newline = true) {
+  for (let k = 0; k < s.length; k++) {
+    const c = s.charCodeAt(k);
+    if (c === 12) cls();
+    else if (c === 31) { if (cy < H - 1) cy++; }                 // cursor down
+    else if (c === 29) { if (--cx < 0) { cx = W - 1; if (cy > 0) cy--; } } // cursor left
+    else {
+      if (cx >= 0 && cx < W && cy >= 0 && cy < H) { chr[cy * W + cx] = c; atr[cy * W + cx] = fg; }
+      if (++cx >= W) lf();
+    }
+  }
+  if (newline) lf();
+}
+const num = n => (n < 0 ? '' : ' ') + n + ' ';   // how BASIC prints numbers
+const C = (...a) => String.fromCharCode(...a);
+// DEF FNP(X,Y)=PEEK(&HF302+X*2+Y*120) : read the character at a screen cell
+const fnp = (x, y) => (x < 0 || x >= W || y < 0 || y >= H) ? 32 : chr[y * W + x];
+// LINE (x1,y1)-(x2,y2),"c",col[,B]  in text mode
+function textLine(x1, y1, x2, y2, c, col, box) {
+  for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) {
+    if (box && !(y === y1 || y === y2 || x === x1 || x === x2)) continue;
+    chr[y * W + x] = c; atr[y * W + x] = col;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rendering, including the PC-8001 semigraphic characters the game uses
+const cv = document.getElementById('scr'), g = cv.getContext('2d');
+const CW = 16, CH = 16, U = 2;   // cell 16x16 px; one "font pixel" = 2px
+function drawCell(x, y, c, col) {
+  const px = x * CW, py = y * CH;
+  g.fillStyle = g.strokeStyle = PALETTE[col];
+  if (c >= 0x80 && c <= 0x87) {              // ▁..█ lower blocks
+    const h = (c - 0x7f) * U; g.fillRect(px, py + CH - h, CW, h);
+  } else if (c >= 0x88 && c <= 0x8e) {       // ▏..▉ left blocks
+    const w = (c - 0x87) * U; g.fillRect(px, py, w, CH);
+  } else if (c >= 0x9c && c <= 0x9f) {       // ╭╮╰╯ big quarter arcs
+    const r = CW - U;
+    const [ox, oy, a0] = { 0x9c: [CW, CH, Math.PI], 0x9d: [0, CH, 1.5 * Math.PI],
+                           0x9e: [CW, 0, 0.5 * Math.PI], 0x9f: [0, 0, 0] }[c];
+    g.lineWidth = U * 1.5; g.beginPath();
+    g.arc(px + ox, py + oy, r, a0, a0 + Math.PI / 2); g.stroke();
+  } else if (c > 32 && c < 0x7f) {
+    g.save(); g.translate(px + CW / 2, py + CH - 3); g.scale(1.55, 1);
+    g.fillText(String.fromCharCode(c), 0, 0); g.restore();
+  }
+}
+function render() {
+  g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
+  g.font = 'bold 15px Consolas, "Courier New", monospace'; g.textAlign = 'center';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = chr[y * W + x]; if (c !== 32) drawCell(x, y, c, atr[y * W + x]);
+  }
+  requestAnimationFrame(render);
+}
+render();
+
+// ---------------------------------------------------------------------------
+// Keyboard: INP() reads the key matrix (held keys), INKEY$ reads typed keys
+const held = new Set(); let typed = [];
+addEventListener('keydown', e => {
+  if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  audio();
+  held.add(e.code);
+  if (!e.repeat) typed.push(e.key === 'Enter' ? '\r' : e.key);
+});
+addEventListener('keyup', e => held.delete(e.code));
+addEventListener('blur', () => held.clear());
+const any = (...codes) => codes.some(k => held.has(k));
+function inp(port) {
+  let v = 255;
+  if (port === 0) {   // numeric keypad 0-7
+    if (any('ArrowRight', 'Numpad6', 'Digit6')) v &= ~0x40;
+    if (any('ArrowLeft', 'Numpad4', 'Digit4')) v &= ~0x10;
+  }
+  if (port === 1 && any('Enter', 'NumpadEnter')) v &= ~0x80;  // RETURN
+  if (port === 2 && any('KeyG')) v &= ~0x80;                   // G
+  if (port === 9 && any('Space')) v &= ~0x40;                  // SPACE
+  return v;
+}
+const inkey = () => typed.length ? typed.shift() : '';
+
+// ---------------------------------------------------------------------------
+// Sound: BEEP 1:BEEP 0 in a loop gates the 2.4 kHz beeper into a buzz
+let ac = null;
+function audio() { if (!ac) ac = new AudioContext(); if (ac.state === 'suspended') ac.resume(); }
+function buzz(iterations) {
+  if (!ac) return;
+  const t = ac.currentTime, dur = iterations * BEEPLOOP_MS / 1000;
+  const osc = ac.createOscillator(), lfo = ac.createOscillator();
+  const gate = ac.createGain(), depth = ac.createGain(), vol = ac.createGain();
+  osc.type = 'square'; osc.frequency.value = 2400;
+  lfo.type = 'square'; lfo.frequency.value = 1000 / BEEPLOOP_MS;
+  gate.gain.value = 0.5; depth.gain.value = 0.5; vol.gain.value = 0.06;
+  lfo.connect(depth).connect(gate.gain);
+  osc.connect(gate).connect(vol).connect(ac.destination);
+  osc.start(t); lfo.start(t); osc.stop(t + dur); lfo.stop(t + dur);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const forLoop = n => sleep(n * FORLOOP_MS);
+async function beepLoop(n) { buzz(n); await sleep(n * BEEPLOOP_MS); }
+
+// ---------------------------------------------------------------------------
+// The program. Each case is the BASIC line of the same number.
+const D$ = [null,   // stage maps (lines 1090-1200)
+  '000000208000040040000208000000', '40000000000000000c000000012100',
+  '8800000000400b03f00d006a050020', '3f84048028028028028028028043f8',
+  '900010400402a00a00402400010900', '000000000000ffeffe000000000000',
+  '880c00e00f10f80fc0fe0ff0ffe77e', '7c07c27807c06027023c03c83c23c0',
+  'dd8ffee7effeffe7feffeffebf6f9e', 'c08c08000000040000000000c02c02',
+  '80c022000200000c02000800000e82', '700708700702400600f00fc04002f0'];
+const P$ = [null, 'RNCA', 'OCUC', 'CWPV', 'YGPV', 'JCNH', 'FQPV', 'DCDA',   // line 1210
+  'NCPF', 'RQEM', 'TKPI', 'RQUV', 'OQQP', 'JCPF'];
+const SQ = [8, 4, 2, 1];
+const DN = C(31), ZZ = C(29, 29);
+const B$ = C(0x9c, 0x9d) + DN + ZZ + C(0x9e, 0x9f);   // the ball
+const BR$ = C(0x86, 0x86) + DN + ZZ + C(0x87, 0x8e);  // a brick
+const SP$ = '  ' + DN + ZZ + '  ';
+const K1$ = '**' + DN + ZZ + '**', K2$ = '..' + DN + ZZ + '..';
+
+function password(r) {   // line 940: each letter shifted back by 2
+  let s = '';
+  for (const ch of P$[r]) { let a = ch.charCodeAt(0) - 2; if (a < 65) a += 26; s += C(a); }
+  return s;
+}
+
+async function program() {
+  let L = 50, R = 1, X, Y, JP, Cc, S, TX, TY, VX, VY, SN, NN, F, SE, SS, BX, BY, PQ$ = '';
+  for (;;) switch (L) {
+    case 50: cls(); color(7);
+    case 160: locate(7, 15); color(7); print('PUSH RETURN KEY TO START');
+    case 170:
+      typed = [];
+      title: for (;;) for (let i = 1; i <= 7; i++) {
+        locate(12, 9); color(i); print('DANCING BALL');
+        await sleep(45);
+        if (inkey() === '\r') break title;
+      }
+    case 190:
+      cls(); X = 1; Y = 21; JP = 0; Cc = 1; S = 0;
+      textLine(0, 0, 21, 23, 0x87, 7, true); textLine(0, 24, 21, 24, 0x87, 7, false);
+      {   // line 230: build the stage from its hex map
+        let LS = 0;
+        for (TX = 1; TX <= 20; TX += 2) {
+          for (TY = 0; TY <= 2; TY++) {
+            const v = parseInt(D$[R][LS], 16);
+            for (let i = 0; i <= 3; i++) if (v & SQ[i]) {
+              locate(TX, TY * 8 + i * 2 + 1); color(2); print(BR$, false); S++;
+            }
+            LS++;
+          }
+          await sleep(70);
+        }
+        color(7);
+      }
+    case 250:
+      locate(27, 14); print('STEP ' + num(R)); locate(26, 18); print('PASS WORD');
+      PQ$ = password(R);
+      locate(27, 20); print('[' + PQ$ + ']'); PQ$ = '';
+    case 300: {   // ---- MAIN ----
+      TX = X; TY = Y;
+      const I = inp(0);
+      if (I === 191 && X < 19) { VX = X + 2; VY = Y; SN = 1; NN = 2; L = 460; continue; }
+      if (I === 239 && X > 1) { VX = X - 1; VY = Y; SN = -1; NN = -2; L = 460; continue; }
+    }
+    case 340:
+      F = 0; if (fnp(X, Y + 2) !== 32 || fnp(X + 1, Y + 2) !== 32) F = 1;
+      if (inp(9) === 191 && F === 1) JP = 7;
+      if (JP > 0) { JP--; L = 670; continue; } else if (F === 0) Y++;
+    case 370:
+      locate(TX, TY); print(SP$);
+      if (inp(2) === 127) {
+        color(7); locate(7, 10); print('GIVE UP !'); await forLoop(2000); L = 190; continue;
+      }
+      if (inp(1) === 127) { L = 990; continue; }
+    case 400:
+      locate(X, Y); color(6); print(B$);
+      locate(24, 10); color(Cc); print('DANCING  BALL'); if (++Cc === 8) Cc = 1;
+      await sleep(TICK_MS);
+      L = 300; continue;
+
+    case 460:   // ---- SIDE CHECK ----
+      SE = fnp(VX, VY) !== 32 ? 1 : 0; SS = fnp(VX, VY + 1) !== 32 ? 1 : 0;
+      if (X % 2 !== 0) {
+        if (SE && SS && Y % 2 === 1) { BY = Y; L = 580; continue; }
+        if (!SE && SS) { L = 340; continue; }
+        if (SE && !SS) { BY = Y - 1; L = 580; continue; }
+      }
+      if (!SE && !SS) X += SN;
+      L = 340; continue;
+
+    case 580:   // ---- BRICK ERASE ----
+      BX = X + NN; JP = 0; color(2);
+      for (const k of [K1$, K2$, SP$]) {
+        locate(BX, BY); print(k); await beepLoop(1); await forLoop(150);
+      }
+      if (--S === 0) { L = 880; continue; }
+      L = 400; continue;
+
+    case 670:   // ---- UP CHECK ----
+      SE = fnp(X, Y - 1) !== 32 ? 1 : 0; SS = fnp(X + 1, Y - 1) !== 32 ? 1 : 0;
+      if (Y % 2 !== 0) {
+        if (SE && SS && X % 2 === 1) { BX = X; L = 790; continue; }
+        if (!SE && SS) { BX = X + 1; L = 790; continue; }
+        if (SE && !SS) { BX = X - 1; L = 790; continue; }
+      }
+      if (!SE && !SS) Y--; else JP = 0;
+      L = 370; continue;
+
+    case 790:   // ---- BRICK UP ----
+      color(2); JP = 0; BY = Y - 2;
+      if (fnp(BX, Y - 3) !== 32) { L = 370; continue; }
+      await beepLoop(50);
+      for (let i = 1; i <= 2; i++) {
+        locate(BX, BY); print(SP$);
+        BY--; locate(BX, BY); print(BR$);
+        await forLoop(100);
+      }
+      L = 370; continue;
+
+    case 880:   // ---- STAGE CLEAR ----
+      locate(3, 10); color(7); print('STEP ' + num(R) + ' CLEAR !');
+      await beepLoop(200); await forLoop(1500);
+      if (++R < 13) { L = 190; continue; }
+    case 900:
+      // The original line reads "PRIT PG$" (typo for PRINT PQ$) and stops with
+      // a Syntax error before showing the password; here it is shown as intended.
+      cls(); color(7); locate(7, 10); print('ENDING PASSWORD:', false);
+      print(password(R));
+      locate(7, 14); print('PUSH RETURN KEY');
+      typed = [];
+      while (inkey() !== '\r') await sleep(30);
+      R = 1; L = 50; continue;
+
+    case 990: { // ---- INPUT PASS WORD ----
+      let PA$ = '';
+      locate(28, 20); print('    ', false); locate(28, 20); color(7);
+      typed = [];
+      for (let j = 1; j <= 4; j++) {
+        let ch;
+        do { await sleep(16); ch = inkey(); } while (!/^[a-zA-Z]$/.test(ch));
+        ch = ch.toUpperCase(); print(ch, false); PA$ += ch;
+      }
+      const JK = R;
+      for (R = 1; R <= 12; R++) if (password(R) === PA$) break;
+      if (R <= 12) { L = 190; continue; }
+      R = JK;
+      await beepLoop(200);
+      L = 250; continue;
+    }
+    default: throw new Error('no line ' + L);
+  }
+}
+program();
+</script>
+</body>
+</html>
