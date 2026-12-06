@@ -528,6 +528,7 @@ const READY_T = 1.7, READY_PUMP = [0.35, 1.15];
 // the step banner waits until the camera pulls back, so it doesn't cover the fist pump
 function startReady(now) {
   G.state = 'ready'; G.stateT = now; latched.clear();
+  refreshFloors();   // loadStage may have run while still on the title, which hides the live bricks
   G.readyBanner = G.stage > 0 ? [stepName(G.stage), `${floorName(G.stage)} ／ 12F`] : null;
 }
 function beginPlay(r) {
